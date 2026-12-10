@@ -286,89 +286,42 @@ function getSnowGroundHeight(x, z) {
   return hills * driftMask + micro * (0.45 + driftMask * 0.9) + horizonLift + treeMound;
 }
 
-function createScallopedPineTreeGeometry() {
-  // Merge 5 tiered drooping scalloped spruce bough layers into one shared unit-height (y: 0.45..4.15) geometry
-  const tiers = [
-    { yBase: 0.48, height: 1.32, radius: 1.18, lobes: 8, droop: 0.16, phase: 0.0 },
-    { yBase: 1.18, height: 1.24, radius: 0.98, lobes: 7, droop: 0.15, phase: 0.55 },
-    { yBase: 1.84, height: 1.12, radius: 0.78, lobes: 7, droop: 0.13, phase: 1.15 },
-    { yBase: 2.44, height: 0.98, radius: 0.58, lobes: 6, droop: 0.11, phase: 1.8 },
-    { yBase: 2.98, height: 0.84, radius: 0.37, lobes: 5, droop: 0.08, phase: 2.45 },
-  ];
-
-  const radialSegs = 24;
-  const heightSegs = 5;
+function createTreeInnerCoreGeometry() {
+  const heightSegs = 44;
+  const radialSegs = 40;
   const positions = [];
-  const tipMasks = [];
-  const layerMasks = [];
-  const lobeMasks = [];
-  const tierVs = [];
+  const uvs = [];
   const indices = [];
-  let vertexOffset = 0;
 
-  tiers.forEach((tier, tIdx) => {
-    const layerNorm = tIdx / (tiers.length - 1);
-    for (let iy = 0; iy <= heightSegs; iy++) {
-      const v = iy / heightSegs; // 0 = wide bottom skirt, 1 = apex
-      const taper = Math.pow(1 - v, 0.88);
-      for (let ix = 0; ix <= radialSegs; ix++) {
-        const u = ix / radialSegs;
-        const theta = u * Math.PI * 2;
-        const lobeWave = 0.5 + 0.5 * Math.cos(theta * tier.lobes + tier.phase);
-        const subWave = 0.5 + 0.5 * Math.sin(theta * tier.lobes * 2.0 - tier.phase * 1.4);
-        const flare = (1 - v) * (0.3 * lobeWave + 0.09 * subWave);
-        const r = tier.radius * taper * (0.78 + flare);
-        // Gentle bough droop where branch lobes protrude near the lower skirt
-        const yDroop = Math.pow(1 - v, 1.7) * tier.droop * (0.42 + 0.58 * lobeWave);
-        const y = tier.yBase + v * tier.height - yDroop;
-
-        positions.push(Math.cos(theta) * r, y, Math.sin(theta) * r);
-        tipMasks.push((1 - v) * (0.55 + 0.45 * lobeWave));
-        layerMasks.push(layerNorm * 0.5 + v * 0.5);
-        lobeMasks.push(lobeWave * 0.78 + subWave * 0.22);
-        tierVs.push(v);
-      }
+  for (let iy = 0; iy <= heightSegs; iy++) {
+    const u = iy / heightSegs;
+    const y = TREE_BASE_Y + 0.04 + u * (TREE_HEIGHT - 0.14);
+    for (let ix = 0; ix <= radialSegs; ix++) {
+      const v = ix / radialSegs;
+      const angle = v * Math.PI * 2;
+      const r = getTreeEnvelopeRadius(u, angle) * (0.83 - u * 0.04);
+      positions.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
+      uvs.push(v, u);
     }
+  }
 
-    const stride = radialSegs + 1;
-    for (let iy = 0; iy < heightSegs; iy++) {
-      for (let ix = 0; ix < radialSegs; ix++) {
-        const a = vertexOffset + iy * stride + ix;
-        const b = vertexOffset + (iy + 1) * stride + ix;
-        const c = vertexOffset + (iy + 1) * stride + (ix + 1);
-        const d = vertexOffset + iy * stride + (ix + 1);
-        indices.push(a, b, d, b, c, d);
-      }
+  const stride = radialSegs + 1;
+  for (let iy = 0; iy < heightSegs; iy++) {
+    for (let ix = 0; ix < radialSegs; ix++) {
+      const a = iy * stride + ix;
+      const b = (iy + 1) * stride + ix;
+      const c = (iy + 1) * stride + (ix + 1);
+      const d = iy * stride + (ix + 1);
+      indices.push(a, b, d, b, c, d);
     }
-    vertexOffset += (heightSegs + 1) * stride;
-  });
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('aTip', new THREE.Float32BufferAttribute(tipMasks, 1));
-  geo.setAttribute('aLayer', new THREE.Float32BufferAttribute(layerMasks, 1));
-  geo.setAttribute('aLobe', new THREE.Float32BufferAttribute(lobeMasks, 1));
-  geo.setAttribute('aTierV', new THREE.Float32BufferAttribute(tierVs, 1));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
-}
-
-function createContactShadowTexture(size = 128) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const half = size * 0.5;
-  const g = ctx.createRadialGradient(half, half, size * 0.08, half, half, half);
-  g.addColorStop(0, 'rgba(18, 38, 52, 0.58)');
-  g.addColorStop(0.55, 'rgba(24, 48, 64, 0.28)');
-  g.addColorStop(1, 'rgba(24, 48, 64, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 function createTaperedSpiralGeometry(segments = 320, radialSegments = 8, radiusOffset = 0.13) {
@@ -390,7 +343,7 @@ function createTaperedSpiralGeometry(segments = 320, radialSegments = 8, radiusO
     const N = frames.normals[i];
     const B = frames.binormals[i];
     const taperEnds = Math.sin(u * Math.PI);
-    const radius = 0.008 + Math.pow(taperEnds, 0.72) * (0.026 * (1 - u * 0.42));
+    const radius = 0.005 + Math.pow(taperEnds, 0.72) * (0.0165 * (1 - u * 0.4));
 
     for (let j = 0; j <= radialSegments; j++) {
       const v = j / radialSegments;
@@ -467,15 +420,15 @@ const MORPH_PARTICLE_VERTEX = /* glsl */ `
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     float dist = max(1.8, -mvPosition.z);
-    float sizePulse = aKind > 1.5 ? (0.78 + 0.36 * twinkle) : (0.9 + 0.16 * twinkle);
-    gl_PointSize = clamp(aSize * sizePulse * uPixelRatio * (11.5 / dist), 1.4, 52.0);
+    float sizePulse = aKind > 1.5 ? (0.82 + 0.34 * twinkle) : (0.92 + 0.14 * twinkle);
+    gl_PointSize = clamp(aSize * sizePulse * uPixelRatio * (10.8 / dist), 1.35, 36.0);
     gl_Position = projectionMatrix * mvPosition;
 
     vColor = aColor * sparkBoost;
     vAlpha = aKind > 2.5
-      ? mix(0.32, 0.18, uMorph) * (0.8 + 0.2 * twinkle)
-      : mix(0.72, 1.0, twinkle);
-    vSoftness = aKind > 2.5 ? 0.18 : 0.42;
+      ? mix(0.18, 0.12, uMorph) * (0.82 + 0.18 * twinkle)
+      : mix(0.84, 1.0, twinkle);
+    vSoftness = aKind > 2.5 ? 0.14 : (aKind > 1.5 ? 0.85 : 0.72);
   }
 `;
 
@@ -489,8 +442,9 @@ const MORPH_PARTICLE_FRAGMENT = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
     float radial = smoothstep(0.5, 0.0, d);
-    float core = pow(radial, mix(2.7, 1.75, vSoftness));
-    gl_FragColor = vec4(vColor, core * vAlpha);
+    float halo = pow(radial, mix(2.2, 3.35, vSoftness));
+    float pinpoint = smoothstep(0.24, 0.0, d) * smoothstep(0.3, 0.75, vSoftness) * 0.72;
+    gl_FragColor = vec4(vColor * (1.0 + pinpoint * 0.45), min(1.0, halo + pinpoint) * vAlpha);
   }
 `;
 
@@ -549,7 +503,6 @@ export class ChristmasTreeScene {
     this.initOrnaments();
     this.initGroundHalo();
     this.initSnowGround();
-    this.initSnowPines();
     this.initGiftBoxes();
     this.initSnowfall();
     this.initCardResources();
@@ -566,8 +519,7 @@ export class ChristmasTreeScene {
   }
 
   getTargetPixelRatio() {
-    const cap = this.isCompactMobile ? 2.5 : 2;
-    return Math.min(window.devicePixelRatio || 1, cap);
+    return Math.min(window.devicePixelRatio || 1, 2.5);
   }
 
   initRenderer() {
@@ -622,7 +574,7 @@ export class ChristmasTreeScene {
     this.composer.setPixelRatio(this.pixelRatio);
     this.composer.setSize(width, height);
     this.renderPass = new RenderPass(this.scene, this.camera);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.5, 0.56, 0.96);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.34, 0.36, 0.98);
     this.outputPass = new OutputPass();
 
     this.composer.addPass(this.renderPass);
@@ -924,11 +876,14 @@ export class ChristmasTreeScene {
           // Powder sparkle pillow lift right across foreground drifts
           col += vec3(0.035, 0.042, 0.046) * (nFine - 0.45);
 
-          // Warm golden champagne light pool spilled beneath the Christmas tree
-          float treePool = exp(-r * r * 0.072);
-          float treeCore = exp(-r * r * 0.24);
-          col += vec3(0.34, 0.24, 0.09) * treePool;
-          col += vec3(0.18, 0.13, 0.045) * treeCore;
+          // Grounded soft shadow tucked directly beneath the wide pine skirt so lower spirals gleam crisply,
+          // ringed by a warm golden champagne reflection pool spilled out across the fresh snow.
+          float canopyShadow = exp(-r * r * 0.22);
+          col *= 1.0 - canopyShadow * 0.56;
+          float goldRing = exp(-pow(r - 2.65, 2.0) * 0.22);
+          float treePool = exp(-r * r * 0.055);
+          col += vec3(0.28, 0.19, 0.068) * goldRing;
+          col += vec3(0.12, 0.085, 0.032) * treePool;
 
           // Subtle recessed cool-blue contact shadows beneath the 4 tree-base gift boxes
           vec2 g0 = (xz - vec2(-2.02, 1.98));
@@ -972,196 +927,6 @@ export class ChristmasTreeScene {
     this.snowGroundMesh.position.y = TREE_BASE_Y - 0.16;
     this.snowGroundMesh.renderOrder = 0;
     this.scene.add(this.snowGroundMesh);
-  }
-
-  initSnowPines() {
-    // Curated scenic amphitheater of snow-laden Nordic spruces framing wide desktop & 360° orbit views
-    // while keeping the inner clearing (r < 7.5) wide open for the hero tree, gifts, and Polaroids.
-    const placements = [
-      // Hero mid-ground framing flanks — kept open directly behind x∈[-5.6, 5.6] so the glowing hero tree pops sharply
-      [-6.8, -3.2, 0.94, 0.2],
-      [-9.5, -1.6, 1.26, 1.3],
-      [-11.8, -5.6, 1.48, 2.4],
-      [-8.2, -8.2, 1.22, 0.85],
-      [-6.6, -12.2, 1.36, 1.95],
-      [6.9, -2.9, 0.98, 2.1],
-      [9.8, -1.3, 1.34, 0.45],
-      [12.2, -5.2, 1.54, 1.6],
-      [8.5, -8.4, 1.2, 2.75],
-      [6.8, -12.4, 1.4, 0.9],
-      // Soft side wings for wide ultrawide framing and parallax while orbiting
-      [-13.8, 2.8, 1.34, 0.7],
-      [-10.4, 6.2, 0.94, 2.2],
-      [13.6, 3.2, 1.28, 1.75],
-      [10.8, 6.6, 0.88, 0.3],
-      // Far perimeter ring framing left, right, and rear depth
-      [-15.8, -9.8, 1.68, 1.1],
-      [-10.6, -15.2, 1.64, 2.6],
-      [-4.9, -18.5, 1.42, 0.4],
-      [5.4, -18.2, 1.46, 2.05],
-      [10.8, -15.0, 1.66, 1.85],
-      [16.2, -9.2, 1.72, 2.9],
-      [-6.8, 11.8, 1.14, 1.4],
-      [7.4, 12.2, 1.18, 2.5],
-      [-17.2, -2.4, 1.56, 0.5],
-      [17.4, -1.9, 1.6, 2.15],
-      [-15.2, 8.6, 1.44, 1.25],
-      [15.4, 9.0, 1.48, 0.65],
-    ];
-
-    const active = this.isCompactMobile ? placements.slice(0, 18) : placements;
-    const count = active.length;
-
-    const foliageGeo = createScallopedPineTreeGeometry();
-    const trunkGeo = new THREE.CylinderGeometry(0.065, 0.145, 0.86, 7);
-    trunkGeo.translate(0, 0.43, 0);
-    const shadowGeo = new THREE.PlaneGeometry(3.25, 3.25);
-    shadowGeo.rotateX(-Math.PI / 2);
-
-    this.snowPineMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uOpacity: { value: 1 },
-      },
-      vertexShader: /* glsl */ `
-        attribute float aTip;
-        attribute float aLayer;
-        attribute float aLobe;
-        attribute float aTierV;
-        varying vec3 vWorldPos;
-        varying vec3 vNormalW;
-        varying vec3 vLocalPos;
-        varying float vTip;
-        varying float vLayer;
-        varying float vLobe;
-        varying float vTierV;
-        void main() {
-          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          vNormalW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-          vLocalPos = position;
-          vTip = aTip;
-          vLayer = aLayer;
-          vLobe = aLobe;
-          vTierV = aTierV;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uOpacity;
-        varying vec3 vWorldPos;
-        varying vec3 vNormalW;
-        varying vec3 vLocalPos;
-        varying float vTip;
-        varying float vLayer;
-        varying float vLobe;
-        varying float vTierV;
-
-        float hash21(vec2 p) {
-          p = fract(p * vec2(127.1, 311.7));
-          p += dot(p, p + 34.12);
-          return fract(p.x * p.y);
-        }
-
-        void main() {
-          vec3 N = normalize(vNormalW);
-          float r = length(vWorldPos.xz);
-
-          // Crisp organic snow-drift patches resting on protruding branch ridges & snowy crowns
-          float needleGrain = hash21(floor(vLocalPos.xz * 22.0 + vLocalPos.y * 16.0));
-          float clump = 0.5 + 0.5 * sin(vLocalPos.x * 7.4 + vLocalPos.y * 5.6) * cos(vLocalPos.z * 7.1 - vLocalPos.y * 4.9);
-
-          // Concentrate snow on upper-facing drooping branch lobe crests; keep recesses and undersides rich Nordic pine green
-          float midBandSnow = smoothstep(0.16, 0.58, vTierV) * (1.0 - smoothstep(0.76, 0.96, vTierV) * (1.0 - smoothstep(0.75, 0.98, vLayer)));
-          float snowField = vLobe * 0.54 + midBandSnow * 0.34 + vLayer * 0.24 + clump * 0.22 + (needleGrain - 0.5) * 0.14;
-          float snowMask = smoothstep(0.72, 0.96, snowField);
-
-          // Sheltered underside shadow under each overhanging bough tier
-          float tierAO = 0.44 + 0.56 * smoothstep(0.95, 0.28, vTierV) * (0.65 + 0.35 * vLobe);
-          if (vLayer > 0.82) tierAO = max(tierAO, 0.78);
-
-          vec3 moonDir = normalize(vec3(-0.52, 0.72, -0.48));
-          float moonLit = clamp(dot(N, moonDir) * 0.5 + 0.5, 0.0, 1.0);
-
-          // Deep lush Nordic emerald-spruce evergreen foliage peeking richly beneath snow blankets
-          vec3 pineDeep = vec3(0.006, 0.028, 0.020);
-          vec3 pineRich = vec3(0.018, 0.088, 0.058);
-          vec3 pineCol = mix(pineDeep, pineRich, moonLit * (0.48 + 0.52 * vLayer) * (0.82 + 0.36 * needleGrain)) * tierAO;
-
-          // Cool powdery moonlit snow cushions nestled along branch ridges
-          vec3 snowShade = vec3(0.14, 0.23, 0.30);
-          vec3 snowBright = vec3(0.42, 0.52, 0.59);
-          vec3 snowCol = mix(snowShade, snowBright, smoothstep(0.2, 0.88, moonLit)) * (0.76 + 0.24 * tierAO);
-
-          vec3 col = mix(pineCol, snowCol, snowMask);
-
-          // Warm golden candlelight bounce radiating subtly from the central Christmas tree
-          vec3 toCenter = normalize(vec3(-vWorldPos.x, 1.6 - vWorldPos.y, -vWorldPos.z));
-          float centerFace = max(dot(N, toCenter), 0.0);
-          float warmFalloff = exp(-r * r * 0.009);
-          col += mix(vec3(0.08, 0.06, 0.02), vec3(0.28, 0.20, 0.075), snowMask) * centerFace * warmFalloff;
-
-          // Smooth twilight haze dissolving far trees into the pine horizon
-          vec3 fogCol = vec3(0.012, 0.036, 0.030);
-          float fogFactor = smoothstep(13.0, 31.5, r);
-          col = mix(col, fogCol, fogFactor);
-
-          col = min(col, vec3(0.82, 0.80, 0.77));
-          gl_FragColor = vec4(col, uOpacity);
-        }
-      `,
-      transparent: true,
-      depthWrite: true,
-    });
-
-    this.snowPineTrunkMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#231b15'),
-      transparent: true,
-      opacity: 1,
-    });
-
-    const shadowTex = createContactShadowTexture(128);
-    this.snowPineShadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.85,
-    });
-
-    this.snowPinesGroup = new THREE.Group();
-    const foliageMesh = new THREE.InstancedMesh(foliageGeo, this.snowPineMat, count);
-    const trunkMesh = new THREE.InstancedMesh(trunkGeo, this.snowPineTrunkMat, count);
-    const shadowMesh = new THREE.InstancedMesh(shadowGeo, this.snowPineShadowMat, count);
-    foliageMesh.frustumCulled = false;
-    trunkMesh.frustumCulled = false;
-    shadowMesh.frustumCulled = false;
-    shadowMesh.renderOrder = 1;
-
-    const baseFloorY = TREE_BASE_Y - 0.16;
-    active.forEach(([x, z, scale, yaw], i) => {
-      const groundY = baseFloorY + getSnowGroundHeight(x, z);
-      const tiltX = Math.sin(yaw * 2.1) * 0.028;
-      const tiltZ = Math.cos(yaw * 1.7) * 0.028;
-      this.tempEuler.set(tiltX, yaw, tiltZ);
-      this.tempQuat.setFromEuler(this.tempEuler);
-      this.tempScale.set(scale * (0.94 + (i % 3) * 0.06), scale, scale * (0.94 + (i % 3) * 0.06));
-      this.tempVecA.set(x, groundY - 0.14 * scale, z);
-      this.tempMat.compose(this.tempVecA, this.tempQuat, this.tempScale);
-      foliageMesh.setMatrixAt(i, this.tempMat);
-      trunkMesh.setMatrixAt(i, this.tempMat);
-
-      this.tempQuat.identity();
-      this.tempScale.set(scale, 1, scale);
-      this.tempVecA.set(x, groundY + 0.03, z);
-      this.tempMat.compose(this.tempVecA, this.tempQuat, this.tempScale);
-      shadowMesh.setMatrixAt(i, this.tempMat);
-    });
-
-    foliageMesh.instanceMatrix.needsUpdate = true;
-    trunkMesh.instanceMatrix.needsUpdate = true;
-    shadowMesh.instanceMatrix.needsUpdate = true;
-
-    this.snowPinesGroup.add(shadowMesh, trunkMesh, foliageMesh);
-    this.scene.add(this.snowPinesGroup);
   }
 
   initGiftBoxes() {
@@ -1336,9 +1101,54 @@ export class ChristmasTreeScene {
   }
 
   initFoliageAndAura() {
-    const foliageCount = this.isCompactMobile ? 6400 : 10400;
-    const auraCount = this.isCompactMobile ? 560 : 950;
-    const sizeBoost = this.isCompactMobile ? 1.2 : 1.0;
+    // Subtle dark velvety emerald scalloped inner silhouette shields the particle tree from bright snow behind it,
+    // keeping every needle sparkle, bough tier, ribbon, and Polaroid tack-sharp and richly contrasted.
+    const coreGeo = createTreeInnerCoreGeometry();
+    this.treeCoreMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0.92 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          float fresnel = pow(1.0 - max(dot(normalize(vNormalW), normalize(vViewDir)), 0.0), 1.9);
+          float tierWave = fract(vUv.y * 8.2);
+          float tierShade = 0.62 + 0.38 * smoothstep(0.95, 0.15, tierWave);
+          vec3 deepCore = vec3(0.004, 0.032, 0.021);
+          vec3 midEmerald = vec3(0.011, 0.088, 0.056);
+          vec3 rimGlow = vec3(0.036, 0.185, 0.118);
+          vec3 col = mix(deepCore, midEmerald, vUv.y * 0.55 + tierShade * 0.45);
+          col += rimGlow * fresnel * 0.72;
+          // Soft translucent feather right at the outer silhouette rim so particles frame it naturally
+          float edgeAlpha = (1.0 - fresnel * 0.62) * smoothstep(1.0, 0.88, vUv.y);
+          gl_FragColor = vec4(col, edgeAlpha * uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+    });
+    this.treeCoreMesh = new THREE.Mesh(coreGeo, this.treeCoreMat);
+    this.treeCoreMesh.renderOrder = 1;
+    this.scene.add(this.treeCoreMesh);
+
+    const foliageCount = this.isCompactMobile ? 9600 : 16500;
+    const auraCount = this.isCompactMobile ? 260 : 420;
+    const sizeBoost = this.isCompactMobile ? 1.12 : 1.0;
     const total = foliageCount + auraCount;
     const rng = createRng(20261225);
 
@@ -1389,21 +1199,21 @@ export class ChristmasTreeScene {
         }
 
         if (isGoldTip) {
-          const bright = rng() < 0.38;
-          colors[i3] = bright ? 1.48 : 1.02;
-          colors[i3 + 1] = bright ? 1.14 : 0.78;
-          colors[i3 + 2] = bright ? 0.52 : 0.34;
-          sizes[i] = (bright ? 5.6 + rng() * 4.4 : 3.4 + rng() * 3.2) * sizeBoost;
+          const bright = rng() < 0.44;
+          colors[i3] = bright ? 1.56 : 1.08;
+          colors[i3 + 1] = bright ? 1.2 : 0.82;
+          colors[i3 + 2] = bright ? 0.54 : 0.34;
+          sizes[i] = (bright ? 3.8 + rng() * 2.9 : 2.2 + rng() * 2.1) * sizeBoost;
           kinds[i] = 2.0;
         } else {
-          // Layered imperial emerald -> luminous malachite -> delicate frosted jade tips
+          // Layered imperial emerald -> vivid malachite -> crisp frosted jade pinpoint tips
           const edgeMix = Math.max(0, (shellFrac - 0.45) / 0.55);
-          const heightMix = u * 0.36;
-          const jade = Math.min(1, edgeMix * 0.72 + heightMix + rng() * 0.16);
-          colors[i3] = 0.006 + jade * 0.044;
-          colors[i3 + 1] = 0.088 + jade * 0.33;
-          colors[i3 + 2] = 0.048 + jade * 0.185;
-          sizes[i] = (2.6 + rng() * 4.1 * (0.7 + edgeMix * 0.44)) * sizeBoost;
+          const heightMix = u * 0.32;
+          const jade = Math.min(1, edgeMix * 0.76 + heightMix + rng() * 0.14);
+          colors[i3] = 0.008 + jade * 0.055;
+          colors[i3 + 1] = 0.14 + jade * 0.46;
+          colors[i3 + 2] = 0.072 + jade * 0.245;
+          sizes[i] = (1.75 + rng() * 2.45 * (0.72 + edgeMix * 0.42)) * sizeBoost;
           kinds[i] = 0.4 + edgeMix * 0.6;
         }
       } else {
@@ -1431,7 +1241,7 @@ export class ChristmasTreeScene {
           colors[i3 + 1] = 0.17;
           colors[i3 + 2] = 0.105;
         }
-        sizes[i] = 14 + rng() * 20;
+        sizes[i] = 8 + rng() * 11;
         kinds[i] = 3.0;
       }
 
@@ -1503,8 +1313,8 @@ export class ChristmasTreeScene {
     this.scene.add(this.ribbonMesh);
 
     // Sparkling stardust dust enveloping the dual helix ribbon
-    const dustCount = this.isCompactMobile ? 1500 : 2400;
-    const dustSizeBoost = this.isCompactMobile ? 1.16 : 1.0;
+    const dustCount = this.isCompactMobile ? 1850 : 3200;
+    const dustSizeBoost = this.isCompactMobile ? 1.1 : 1.0;
     const rng = createRng(778899);
     const treePos = new Float32Array(dustCount * 3);
     const nebulaPos = new Float32Array(dustCount * 3);
@@ -1544,10 +1354,10 @@ export class ChristmasTreeScene {
       nebulaPos[i3 + 2] = rz;
 
       const glint = rng() < 0.42;
-      colors[i3] = glint ? 1.62 : 1.15;
-      colors[i3 + 1] = glint ? 1.32 : 0.88;
-      colors[i3 + 2] = glint ? 0.68 : 0.38;
-      sizes[i] = (glint ? 5.2 + rng() * 4.2 : 2.6 + rng() * 2.8) * dustSizeBoost;
+      colors[i3] = glint ? 1.68 : 1.18;
+      colors[i3 + 1] = glint ? 1.36 : 0.9;
+      colors[i3 + 2] = glint ? 0.7 : 0.38;
+      sizes[i] = (glint ? 3.6 + rng() * 2.8 : 1.85 + rng() * 1.9) * dustSizeBoost;
       phases[i] = rng() * Math.PI * 2;
       speeds[i] = 0.7 + rng() * 1.4;
       kinds[i] = 2.0;
@@ -2524,13 +2334,12 @@ export class ChristmasTreeScene {
       this.snowGroundMat.uniforms.uOpacity.value = groundAlpha;
       this.snowGroundMesh.visible = groundAlpha > 0.01;
     }
-    if (this.snowPinesGroup) {
-      const pineAlpha = Math.max(0, 1 - easedMorph * 1.4);
-      this.snowPineMat.uniforms.uOpacity.value = pineAlpha;
-      this.snowPineTrunkMat.opacity = pineAlpha;
-      this.snowPineShadowMat.opacity = 0.85 * pineAlpha;
-      this.snowPinesGroup.position.y = -easedMorph * 1.1;
-      this.snowPinesGroup.visible = pineAlpha > 0.01;
+    if (this.treeCoreMesh) {
+      const coreAlpha = 0.92 * Math.max(0, 1 - easedMorph * 1.65);
+      this.treeCoreMat.uniforms.uOpacity.value = coreAlpha;
+      this.treeCoreMat.depthWrite = coreAlpha > 0.35;
+      this.treeCoreMesh.scale.setScalar(1 - easedMorph * 0.25);
+      this.treeCoreMesh.visible = coreAlpha > 0.01;
     }
 
     this.snowMat.uniforms.uTime.value = t;
