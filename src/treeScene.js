@@ -280,13 +280,95 @@ function getSnowGroundHeight(x, z) {
   const micro = Math.sin(x * 1.15 + z * 0.85) * 0.022 + Math.cos(x * 0.72 - z * 1.32) * 0.018;
   const horizonLift = THREE.MathUtils.smoothstep(r, 12.0, 34.0) * 1.25;
 
-  // Subtle cushioned mound directly under tree trunk & cozy dimple nest under Olaf's feet
+  // Subtle cushioned mound directly under tree trunk
   const treeMound = Math.exp(-r * r * 0.48) * 0.1;
-  const dxS = x - -3.22;
-  const dzS = z - 1.36;
-  const olafNest = -Math.exp(-(dxS * dxS + dzS * dzS) * 2.2) * 0.048;
 
-  return hills * driftMask + micro * (0.45 + driftMask * 0.9) + horizonLift + treeMound + olafNest;
+  return hills * driftMask + micro * (0.45 + driftMask * 0.9) + horizonLift + treeMound;
+}
+
+function createScallopedPineTreeGeometry() {
+  // Merge 5 tiered drooping scalloped spruce bough layers into one shared unit-height (y: 0.45..4.15) geometry
+  const tiers = [
+    { yBase: 0.48, height: 1.32, radius: 1.18, lobes: 8, droop: 0.16, phase: 0.0 },
+    { yBase: 1.18, height: 1.24, radius: 0.98, lobes: 7, droop: 0.15, phase: 0.55 },
+    { yBase: 1.84, height: 1.12, radius: 0.78, lobes: 7, droop: 0.13, phase: 1.15 },
+    { yBase: 2.44, height: 0.98, radius: 0.58, lobes: 6, droop: 0.11, phase: 1.8 },
+    { yBase: 2.98, height: 0.84, radius: 0.37, lobes: 5, droop: 0.08, phase: 2.45 },
+  ];
+
+  const radialSegs = 24;
+  const heightSegs = 5;
+  const positions = [];
+  const tipMasks = [];
+  const layerMasks = [];
+  const lobeMasks = [];
+  const tierVs = [];
+  const indices = [];
+  let vertexOffset = 0;
+
+  tiers.forEach((tier, tIdx) => {
+    const layerNorm = tIdx / (tiers.length - 1);
+    for (let iy = 0; iy <= heightSegs; iy++) {
+      const v = iy / heightSegs; // 0 = wide bottom skirt, 1 = apex
+      const taper = Math.pow(1 - v, 0.88);
+      for (let ix = 0; ix <= radialSegs; ix++) {
+        const u = ix / radialSegs;
+        const theta = u * Math.PI * 2;
+        const lobeWave = 0.5 + 0.5 * Math.cos(theta * tier.lobes + tier.phase);
+        const subWave = 0.5 + 0.5 * Math.sin(theta * tier.lobes * 2.0 - tier.phase * 1.4);
+        const flare = (1 - v) * (0.3 * lobeWave + 0.09 * subWave);
+        const r = tier.radius * taper * (0.78 + flare);
+        // Gentle bough droop where branch lobes protrude near the lower skirt
+        const yDroop = Math.pow(1 - v, 1.7) * tier.droop * (0.42 + 0.58 * lobeWave);
+        const y = tier.yBase + v * tier.height - yDroop;
+
+        positions.push(Math.cos(theta) * r, y, Math.sin(theta) * r);
+        tipMasks.push((1 - v) * (0.55 + 0.45 * lobeWave));
+        layerMasks.push(layerNorm * 0.5 + v * 0.5);
+        lobeMasks.push(lobeWave * 0.78 + subWave * 0.22);
+        tierVs.push(v);
+      }
+    }
+
+    const stride = radialSegs + 1;
+    for (let iy = 0; iy < heightSegs; iy++) {
+      for (let ix = 0; ix < radialSegs; ix++) {
+        const a = vertexOffset + iy * stride + ix;
+        const b = vertexOffset + (iy + 1) * stride + ix;
+        const c = vertexOffset + (iy + 1) * stride + (ix + 1);
+        const d = vertexOffset + iy * stride + (ix + 1);
+        indices.push(a, b, d, b, c, d);
+      }
+    }
+    vertexOffset += (heightSegs + 1) * stride;
+  });
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('aTip', new THREE.Float32BufferAttribute(tipMasks, 1));
+  geo.setAttribute('aLayer', new THREE.Float32BufferAttribute(layerMasks, 1));
+  geo.setAttribute('aLobe', new THREE.Float32BufferAttribute(lobeMasks, 1));
+  geo.setAttribute('aTierV', new THREE.Float32BufferAttribute(tierVs, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createContactShadowTexture(size = 128) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size * 0.5;
+  const g = ctx.createRadialGradient(half, half, size * 0.08, half, half, half);
+  g.addColorStop(0, 'rgba(18, 38, 52, 0.58)');
+  g.addColorStop(0.55, 'rgba(24, 48, 64, 0.28)');
+  g.addColorStop(1, 'rgba(24, 48, 64, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createTaperedSpiralGeometry(segments = 320, radialSegments = 8, radiusOffset = 0.13) {
@@ -420,7 +502,6 @@ export class ChristmasTreeScene {
     this.onUserInteract = callbacks.onUserInteract || (() => {});
     this.onInspectFocused = callbacks.onInspectFocused || (() => {});
     this.onGiftClick = callbacks.onGiftClick || (() => {});
-    this.onSnowmanClick = callbacks.onSnowmanClick || (() => {});
 
     this.mode = 'tree'; // 'tree' | 'ring'
     this.morphValue = 0;
@@ -430,15 +511,11 @@ export class ChristmasTreeScene {
     this.cardEntries = new Map();
     this.pickableMeshes = [];
     this.pickableGiftMeshes = [];
-    this.pickableSnowmanMeshes = [];
     this.giftEntries = new Map();
     this.selectedId = null;
     this.hoveredId = null;
     this.activeGiftId = null;
     this.hoveredGiftId = null;
-    this.hoveredSnowman = false;
-    this.snowmanHopTimer = 0;
-    this.snowmanHoverAmount = 0;
     this.syncVersion = 0;
 
     this.isDisposed = false;
@@ -472,8 +549,8 @@ export class ChristmasTreeScene {
     this.initOrnaments();
     this.initGroundHalo();
     this.initSnowGround();
+    this.initSnowPines();
     this.initGiftBoxes();
-    this.initSnowman();
     this.initSnowfall();
     this.initCardResources();
     this.bindEvents();
@@ -525,7 +602,7 @@ export class ChristmasTreeScene {
       TWO: THREE.TOUCH.DOLLY_ROTATE,
     };
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 32;
+    this.controls.maxDistance = 28;
     this.controls.minPolarAngle = Math.PI * 0.18;
     this.controls.maxPolarAngle = Math.PI * 0.66;
     this.controls.autoRotate = true;
@@ -784,7 +861,6 @@ export class ChristmasTreeScene {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 1 },
-        uOlafPos: { value: new THREE.Vector2(-3.22, 1.36) },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
@@ -799,7 +875,6 @@ export class ChristmasTreeScene {
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uOpacity;
-        uniform vec2 uOlafPos;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
 
@@ -841,9 +916,9 @@ export class ChristmasTreeScene {
           float moonDiff = clamp(dot(N, moonDir) * 0.5 + 0.5, 0.0, 1.0);
           float fillDiff = clamp(dot(N, fillDir) * 0.5 + 0.5, 0.0, 1.0);
 
-          vec3 snowShadow = vec3(0.14, 0.23, 0.30);
-          vec3 snowMid = vec3(0.30, 0.40, 0.47);
-          vec3 snowBright = vec3(0.45, 0.54, 0.60);
+          vec3 snowShadow = vec3(0.11, 0.19, 0.25);
+          vec3 snowMid = vec3(0.24, 0.33, 0.40);
+          vec3 snowBright = vec3(0.37, 0.46, 0.53);
           vec3 col = mix(snowShadow, snowMid, smoothstep(0.22, 0.72, fillDiff));
           col = mix(col, snowBright, smoothstep(0.46, 0.92, moonDiff) * (0.55 + 0.45 * nLarge));
           // Powder sparkle pillow lift right across foreground drifts
@@ -855,14 +930,7 @@ export class ChristmasTreeScene {
           col += vec3(0.34, 0.24, 0.09) * treePool;
           col += vec3(0.18, 0.13, 0.045) * treeCore;
 
-          // Subtle recessed cool-blue contact shadows & soft footprint nests
-          vec2 dOlaf = (xz - uOlafPos) * vec2(1.0, 1.38);
-          float olafShadow = exp(-dot(dOlaf, dOlaf) * 2.15);
-          // Slight double-foot depression ring right around Olaf's snow shoes
-          float olafRim = exp(-pow(length(dOlaf) - 0.72, 2.0) * 14.0) * 0.06;
-          col *= 1.0 - olafShadow * 0.42;
-          col += vec3(0.09, 0.11, 0.13) * olafRim;
-
+          // Subtle recessed cool-blue contact shadows beneath the 4 tree-base gift boxes
           vec2 g0 = (xz - vec2(-2.02, 1.98));
           vec2 g1 = (xz - vec2(2.06, 1.85));
           vec2 g2 = (xz - vec2(2.22, -1.75));
@@ -904,6 +972,196 @@ export class ChristmasTreeScene {
     this.snowGroundMesh.position.y = TREE_BASE_Y - 0.16;
     this.snowGroundMesh.renderOrder = 0;
     this.scene.add(this.snowGroundMesh);
+  }
+
+  initSnowPines() {
+    // Curated scenic amphitheater of snow-laden Nordic spruces framing wide desktop & 360° orbit views
+    // while keeping the inner clearing (r < 7.5) wide open for the hero tree, gifts, and Polaroids.
+    const placements = [
+      // Hero mid-ground framing flanks — kept open directly behind x∈[-5.6, 5.6] so the glowing hero tree pops sharply
+      [-6.8, -3.2, 0.94, 0.2],
+      [-9.5, -1.6, 1.26, 1.3],
+      [-11.8, -5.6, 1.48, 2.4],
+      [-8.2, -8.2, 1.22, 0.85],
+      [-6.6, -12.2, 1.36, 1.95],
+      [6.9, -2.9, 0.98, 2.1],
+      [9.8, -1.3, 1.34, 0.45],
+      [12.2, -5.2, 1.54, 1.6],
+      [8.5, -8.4, 1.2, 2.75],
+      [6.8, -12.4, 1.4, 0.9],
+      // Soft side wings for wide ultrawide framing and parallax while orbiting
+      [-13.8, 2.8, 1.34, 0.7],
+      [-10.4, 6.2, 0.94, 2.2],
+      [13.6, 3.2, 1.28, 1.75],
+      [10.8, 6.6, 0.88, 0.3],
+      // Far perimeter ring framing left, right, and rear depth
+      [-15.8, -9.8, 1.68, 1.1],
+      [-10.6, -15.2, 1.64, 2.6],
+      [-4.9, -18.5, 1.42, 0.4],
+      [5.4, -18.2, 1.46, 2.05],
+      [10.8, -15.0, 1.66, 1.85],
+      [16.2, -9.2, 1.72, 2.9],
+      [-6.8, 11.8, 1.14, 1.4],
+      [7.4, 12.2, 1.18, 2.5],
+      [-17.2, -2.4, 1.56, 0.5],
+      [17.4, -1.9, 1.6, 2.15],
+      [-15.2, 8.6, 1.44, 1.25],
+      [15.4, 9.0, 1.48, 0.65],
+    ];
+
+    const active = this.isCompactMobile ? placements.slice(0, 18) : placements;
+    const count = active.length;
+
+    const foliageGeo = createScallopedPineTreeGeometry();
+    const trunkGeo = new THREE.CylinderGeometry(0.065, 0.145, 0.86, 7);
+    trunkGeo.translate(0, 0.43, 0);
+    const shadowGeo = new THREE.PlaneGeometry(3.25, 3.25);
+    shadowGeo.rotateX(-Math.PI / 2);
+
+    this.snowPineMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 1 },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aTip;
+        attribute float aLayer;
+        attribute float aLobe;
+        attribute float aTierV;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        varying vec3 vLocalPos;
+        varying float vTip;
+        varying float vLayer;
+        varying float vLobe;
+        varying float vTierV;
+        void main() {
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+          vLocalPos = position;
+          vTip = aTip;
+          vLayer = aLayer;
+          vLobe = aLobe;
+          vTierV = aTierV;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        varying vec3 vLocalPos;
+        varying float vTip;
+        varying float vLayer;
+        varying float vLobe;
+        varying float vTierV;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.12);
+          return fract(p.x * p.y);
+        }
+
+        void main() {
+          vec3 N = normalize(vNormalW);
+          float r = length(vWorldPos.xz);
+
+          // Crisp organic snow-drift patches resting on protruding branch ridges & snowy crowns
+          float needleGrain = hash21(floor(vLocalPos.xz * 22.0 + vLocalPos.y * 16.0));
+          float clump = 0.5 + 0.5 * sin(vLocalPos.x * 7.4 + vLocalPos.y * 5.6) * cos(vLocalPos.z * 7.1 - vLocalPos.y * 4.9);
+
+          // Concentrate snow on upper-facing drooping branch lobe crests; keep recesses and undersides rich Nordic pine green
+          float midBandSnow = smoothstep(0.16, 0.58, vTierV) * (1.0 - smoothstep(0.76, 0.96, vTierV) * (1.0 - smoothstep(0.75, 0.98, vLayer)));
+          float snowField = vLobe * 0.54 + midBandSnow * 0.34 + vLayer * 0.24 + clump * 0.22 + (needleGrain - 0.5) * 0.14;
+          float snowMask = smoothstep(0.72, 0.96, snowField);
+
+          // Sheltered underside shadow under each overhanging bough tier
+          float tierAO = 0.44 + 0.56 * smoothstep(0.95, 0.28, vTierV) * (0.65 + 0.35 * vLobe);
+          if (vLayer > 0.82) tierAO = max(tierAO, 0.78);
+
+          vec3 moonDir = normalize(vec3(-0.52, 0.72, -0.48));
+          float moonLit = clamp(dot(N, moonDir) * 0.5 + 0.5, 0.0, 1.0);
+
+          // Deep lush Nordic emerald-spruce evergreen foliage peeking richly beneath snow blankets
+          vec3 pineDeep = vec3(0.006, 0.028, 0.020);
+          vec3 pineRich = vec3(0.018, 0.088, 0.058);
+          vec3 pineCol = mix(pineDeep, pineRich, moonLit * (0.48 + 0.52 * vLayer) * (0.82 + 0.36 * needleGrain)) * tierAO;
+
+          // Cool powdery moonlit snow cushions nestled along branch ridges
+          vec3 snowShade = vec3(0.14, 0.23, 0.30);
+          vec3 snowBright = vec3(0.42, 0.52, 0.59);
+          vec3 snowCol = mix(snowShade, snowBright, smoothstep(0.2, 0.88, moonLit)) * (0.76 + 0.24 * tierAO);
+
+          vec3 col = mix(pineCol, snowCol, snowMask);
+
+          // Warm golden candlelight bounce radiating subtly from the central Christmas tree
+          vec3 toCenter = normalize(vec3(-vWorldPos.x, 1.6 - vWorldPos.y, -vWorldPos.z));
+          float centerFace = max(dot(N, toCenter), 0.0);
+          float warmFalloff = exp(-r * r * 0.009);
+          col += mix(vec3(0.08, 0.06, 0.02), vec3(0.28, 0.20, 0.075), snowMask) * centerFace * warmFalloff;
+
+          // Smooth twilight haze dissolving far trees into the pine horizon
+          vec3 fogCol = vec3(0.012, 0.036, 0.030);
+          float fogFactor = smoothstep(13.0, 31.5, r);
+          col = mix(col, fogCol, fogFactor);
+
+          col = min(col, vec3(0.82, 0.80, 0.77));
+          gl_FragColor = vec4(col, uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+    });
+
+    this.snowPineTrunkMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#231b15'),
+      transparent: true,
+      opacity: 1,
+    });
+
+    const shadowTex = createContactShadowTexture(128);
+    this.snowPineShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.85,
+    });
+
+    this.snowPinesGroup = new THREE.Group();
+    const foliageMesh = new THREE.InstancedMesh(foliageGeo, this.snowPineMat, count);
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, this.snowPineTrunkMat, count);
+    const shadowMesh = new THREE.InstancedMesh(shadowGeo, this.snowPineShadowMat, count);
+    foliageMesh.frustumCulled = false;
+    trunkMesh.frustumCulled = false;
+    shadowMesh.frustumCulled = false;
+    shadowMesh.renderOrder = 1;
+
+    const baseFloorY = TREE_BASE_Y - 0.16;
+    active.forEach(([x, z, scale, yaw], i) => {
+      const groundY = baseFloorY + getSnowGroundHeight(x, z);
+      const tiltX = Math.sin(yaw * 2.1) * 0.028;
+      const tiltZ = Math.cos(yaw * 1.7) * 0.028;
+      this.tempEuler.set(tiltX, yaw, tiltZ);
+      this.tempQuat.setFromEuler(this.tempEuler);
+      this.tempScale.set(scale * (0.94 + (i % 3) * 0.06), scale, scale * (0.94 + (i % 3) * 0.06));
+      this.tempVecA.set(x, groundY - 0.14 * scale, z);
+      this.tempMat.compose(this.tempVecA, this.tempQuat, this.tempScale);
+      foliageMesh.setMatrixAt(i, this.tempMat);
+      trunkMesh.setMatrixAt(i, this.tempMat);
+
+      this.tempQuat.identity();
+      this.tempScale.set(scale, 1, scale);
+      this.tempVecA.set(x, groundY + 0.03, z);
+      this.tempMat.compose(this.tempVecA, this.tempQuat, this.tempScale);
+      shadowMesh.setMatrixAt(i, this.tempMat);
+    });
+
+    foliageMesh.instanceMatrix.needsUpdate = true;
+    trunkMesh.instanceMatrix.needsUpdate = true;
+    shadowMesh.instanceMatrix.needsUpdate = true;
+
+    this.snowPinesGroup.add(shadowMesh, trunkMesh, foliageMesh);
+    this.scene.add(this.snowPinesGroup);
   }
 
   initGiftBoxes() {
@@ -1075,154 +1333,6 @@ export class ChristmasTreeScene {
 
   setActiveGift(id) {
     this.activeGiftId = id && this.giftEntries.has(id) ? id : null;
-  }
-
-  initSnowman() {
-    // Gentle warm bounce point light from the glowing lower tree onto the nearby satin gift boxes
-    this.treeBounceLight = new THREE.PointLight(0xffd788, 2.8, 9.5, 1.35);
-    this.treeBounceLight.position.set(-0.35, TREE_BASE_Y + 1.45, 0.65);
-    this.scene.add(this.treeBounceLight);
-
-    const root = new THREE.Group();
-    const treePos = new THREE.Vector3(-3.22, TREE_BASE_Y - 0.21, 1.36);
-    const ringPos = new THREE.Vector3(-4.45, -2.25, 2.45);
-    root.position.copy(treePos);
-    this.snowmanTreePos = treePos;
-    this.snowmanRingPos = ringPos;
-
-    const billboard = new THREE.Group();
-    root.add(billboard);
-
-    const spriteHeight = 2.34;
-    const spriteAspect = 572 / 776;
-    const spriteWidth = spriteHeight * spriteAspect;
-
-    const loader = new THREE.TextureLoader();
-    const tex = loader.load('./assets/snowman.png');
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = true;
-    tex.anisotropy = this.maxAnisotropy;
-    this.snowmanTexture = tex;
-
-    // Anchor geometry bottom-center at y = 0 so sway and squash-stretch pivot right at his feet
-    const planeGeo = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
-    planeGeo.translate(0, spriteHeight * 0.5, 0);
-
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      color: new THREE.Color(0.87, 0.86, 0.85),
-      transparent: true,
-      depthWrite: false,
-    });
-    const visualMesh = new THREE.Mesh(planeGeo, mat);
-    visualMesh.renderOrder = 3;
-    billboard.add(visualMesh);
-
-    // Subtle warm backlit aura intensifying gently on hover
-    const auraTex = createSoftGlowTexture('rgba(255, 238, 188, 0.52)', 'rgba(182, 224, 214, 0.16)');
-    const auraMat = new THREE.SpriteMaterial({
-      map: auraTex,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      opacity: 0.16,
-    });
-    const auraSprite = new THREE.Sprite(auraMat);
-    auraSprite.position.set(0, spriteHeight * 0.44, -0.08);
-    auraSprite.scale.set(2.15, 2.55, 1);
-    billboard.add(auraSprite);
-
-    // Soft floating snow-cloud mist appearing only in Nebula Photo Ring mode under his feet
-    const cloudTex = createSoftGlowTexture('rgba(232, 242, 248, 0.72)', 'rgba(244, 216, 152, 0.24)');
-    const cloudMat = new THREE.SpriteMaterial({
-      map: cloudTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0,
-    });
-    const ringCloud = new THREE.Sprite(cloudMat);
-    ringCloud.position.set(0, 0.06, -0.04);
-    ringCloud.scale.set(1.9, 0.58, 1);
-    billboard.add(ringCloud);
-
-    // Tight inner hitbox so transparent padding outside twig arms never intercepts nearby gift clicks
-    const hitGeo = new THREE.PlaneGeometry(spriteWidth * 0.68, spriteHeight * 0.88);
-    hitGeo.translate(0, spriteHeight * 0.44, 0.02);
-    const hitMesh = new THREE.Mesh(
-      hitGeo,
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-    );
-    hitMesh.userData.isSnowman = true;
-    this.pickableSnowmanMeshes.push(hitMesh);
-    billboard.add(hitMesh);
-
-    this.snowman = {
-      root,
-      billboard,
-      visualMesh,
-      mat,
-      auraMat,
-      ringCloud,
-      cloudMat,
-    };
-    this.scene.add(root);
-  }
-
-  triggerSnowmanHop() {
-    this.snowmanHopTimer = 1.25;
-  }
-
-  updateSnowman(easedMorph, time, dt) {
-    if (!this.snowman) return;
-    if (this.treeBounceLight) this.treeBounceLight.intensity = 2.8 * Math.max(0, 1 - easedMorph * 1.4);
-
-    const smooth = 1 - Math.exp(-dt * 9.0);
-    const targetHover = this.hoveredSnowman ? 1 : 0;
-    this.snowmanHoverAmount += (targetHover - this.snowmanHoverAmount) * smooth;
-
-    let hopY = 0;
-    let hopTilt = 0;
-    let stretchY = 1;
-    if (this.snowmanHopTimer > 0) {
-      this.snowmanHopTimer = Math.max(0, this.snowmanHopTimer - dt);
-      const p = 1 - this.snowmanHopTimer / 1.25;
-      const bounce = Math.abs(Math.sin(p * Math.PI * 2));
-      const decay = 1 - p * 0.35;
-      hopY = bounce * 0.44 * decay;
-      stretchY = 1 + (bounce - 0.36) * 0.13 * decay;
-      hopTilt = Math.sin(p * Math.PI * 4) * 0.14 * decay;
-    }
-
-    // In Tree mode stay nestled on the snowy clearing beside the green gift box;
-    // in Nebula Photo Ring mode glide gently into the lower-left cosmos corner resting on a soft snow mist.
-    const pos = this.tempVecA.lerpVectors(this.snowmanTreePos, this.snowmanRingPos, easedMorph);
-    const ringBob = easedMorph * Math.sin(time * 1.5) * 0.11;
-    this.snowman.root.position.set(pos.x, pos.y + hopY + ringBob, pos.z);
-
-    // Cylindrical Y-axis billboard facing camera smoothly so the artwork is always front-on with zero flat edge
-    const yaw = Math.atan2(
-      this.camera.position.x - pos.x,
-      this.camera.position.z - pos.z,
-    );
-    this.snowman.billboard.rotation.y = yaw;
-
-    const idleBreath = Math.sin(time * 2.15) * 0.018;
-    const idleSway = Math.sin(time * 1.35) * 0.036;
-    const modeScale = THREE.MathUtils.lerp(1.0, 0.72, easedMorph);
-    const hoverScale = 1 + this.snowmanHoverAmount * 0.055;
-    const sy = (stretchY + idleBreath) * modeScale * hoverScale;
-    const sx = (1 / Math.sqrt(stretchY + idleBreath)) * modeScale * hoverScale;
-
-    this.snowman.visualMesh.scale.set(sx, sy, 1);
-    this.snowman.visualMesh.rotation.z = idleSway + hopTilt + this.snowmanHoverAmount * 0.045;
-
-    const bright = 0.86 + this.snowmanHoverAmount * 0.06;
-    this.snowman.mat.color.setRGB(bright, bright * 0.995, bright * 0.985);
-    this.snowman.auraMat.opacity = 0.14 + this.snowmanHoverAmount * 0.24 + (hopY > 0.02 ? 0.18 : 0) + easedMorph * 0.14;
-    this.snowman.cloudMat.opacity = easedMorph * 0.72;
-    this.snowman.ringCloud.visible = easedMorph > 0.04;
   }
 
   initFoliageAndAura() {
@@ -1854,8 +1964,8 @@ export class ChristmasTreeScene {
       };
     }
 
-    const fitTreeWidthDist = 4.52 / hTan;
-    const dist = Math.min(29.2, Math.max(14.55, fitTreeWidthDist));
+    const fitTreeWidthDist = 3.55 / hTan;
+    const dist = Math.min(25.0, Math.max(14.45, fitTreeWidthDist));
     return {
       position: new THREE.Vector3(0, aspect < 0.72 ? 0.52 : 0.68, dist),
       target: new THREE.Vector3(0, -0.32, 0),
@@ -2188,23 +2298,17 @@ export class ChristmasTreeScene {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const targets =
         this.mode === 'tree' && this.morphValue < 0.25
-          ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
-          : [...this.pickableMeshes, ...this.pickableSnowmanMeshes];
+          ? [...this.pickableMeshes, ...this.pickableGiftMeshes]
+          : this.pickableMeshes;
       const hits = this.raycaster.intersectObjects(targets, false);
       const hitData = hits.length > 0 ? hits[0].object.userData : null;
       const hitPhotoId = hitData?.photoId || null;
       const hitGiftId = hitData?.giftId || null;
-      const hitSnowman = Boolean(hitData?.isSnowman);
 
-      if (
-        hitPhotoId !== this.hoveredId ||
-        hitGiftId !== this.hoveredGiftId ||
-        hitSnowman !== this.hoveredSnowman
-      ) {
+      if (hitPhotoId !== this.hoveredId || hitGiftId !== this.hoveredGiftId) {
         this.hoveredId = hitPhotoId;
         this.hoveredGiftId = hitGiftId;
-        this.hoveredSnowman = hitSnowman;
-        dom.style.cursor = hitPhotoId || hitGiftId || hitSnowman ? 'pointer' : 'grab';
+        dom.style.cursor = hitPhotoId || hitGiftId ? 'pointer' : 'grab';
         this.onHoverChange(hitPhotoId);
       }
     };
@@ -2227,8 +2331,8 @@ export class ChristmasTreeScene {
         this.raycaster.setFromCamera(this.pointerNdc, this.camera);
         const targets =
           this.mode === 'tree' && this.morphValue < 0.25
-            ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
-            : [...this.pickableMeshes, ...this.pickableSnowmanMeshes];
+            ? [...this.pickableMeshes, ...this.pickableGiftMeshes]
+            : this.pickableMeshes;
         const hits = this.raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
           const hitData = hits[0].object.userData;
@@ -2243,18 +2347,13 @@ export class ChristmasTreeScene {
             this.setActiveGift(hitData.giftId);
             this.onGiftClick(hitData.giftId);
             this.onUserInteract();
-          } else if (hitData?.isSnowman) {
-            this.triggerSnowmanHop();
-            this.onSnowmanClick();
-            this.onUserInteract();
           }
         } else if (this.selectedId) {
           this.clearSelection(true);
         }
       }
       if (event.pointerType === 'mouse') {
-        dom.style.cursor =
-          this.hoveredId || this.hoveredGiftId || this.hoveredSnowman ? 'pointer' : 'grab';
+        dom.style.cursor = this.hoveredId || this.hoveredGiftId ? 'pointer' : 'grab';
       }
     };
 
@@ -2270,10 +2369,9 @@ export class ChristmasTreeScene {
       if (event.pointerType !== 'mouse') return;
       this.activePointers.delete(event.pointerId);
       this.pointerDownPos = null;
-      if (this.hoveredId || this.hoveredGiftId || this.hoveredSnowman) {
+      if (this.hoveredId || this.hoveredGiftId) {
         this.hoveredId = null;
         this.hoveredGiftId = null;
-        this.hoveredSnowman = false;
         this.onHoverChange(null);
       }
       dom.style.cursor = 'grab';
@@ -2426,6 +2524,14 @@ export class ChristmasTreeScene {
       this.snowGroundMat.uniforms.uOpacity.value = groundAlpha;
       this.snowGroundMesh.visible = groundAlpha > 0.01;
     }
+    if (this.snowPinesGroup) {
+      const pineAlpha = Math.max(0, 1 - easedMorph * 1.4);
+      this.snowPineMat.uniforms.uOpacity.value = pineAlpha;
+      this.snowPineTrunkMat.opacity = pineAlpha;
+      this.snowPineShadowMat.opacity = 0.85 * pineAlpha;
+      this.snowPinesGroup.position.y = -easedMorph * 1.1;
+      this.snowPinesGroup.visible = pineAlpha > 0.01;
+    }
 
     this.snowMat.uniforms.uTime.value = t;
     if (this.skyMat) {
@@ -2448,7 +2554,6 @@ export class ChristmasTreeScene {
     }
     this.updateShootingStars(dt);
     this.updateGiftBoxes(easedMorph, t, dt);
-    this.updateSnowman(easedMorph, t, dt);
 
     this.updateCards(easedMorph, t, dt);
 
@@ -2471,7 +2576,6 @@ export class ChristmasTreeScene {
       !this.selectedId &&
       !this.hoveredId &&
       !this.hoveredGiftId &&
-      !this.hoveredSnowman &&
       !this.activeGiftId;
     this.controls.autoRotateSpeed = THREE.MathUtils.lerp(0.24, 0.1, easedMorph);
     this.controls.update();
@@ -2626,7 +2730,6 @@ export class ChristmasTreeScene {
     this.cardBackMat.dispose();
     this.cardRimMat.dispose();
     this.cardClipMat.dispose();
-    if (this.snowmanTexture) this.snowmanTexture.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     dom.remove();
