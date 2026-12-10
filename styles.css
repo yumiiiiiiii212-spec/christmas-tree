@@ -447,6 +447,39 @@ textarea:focus-visible {
   flex-shrink: 0;
 }
 
+/* Snowman greeting speech bubble */
+.snowman-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  z-index: 16;
+  max-width: min(88vw, 390px);
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(247, 242, 232, 0.94) 0%, rgba(236, 226, 206, 0.94) 100%);
+  border: 1px solid rgba(214, 175, 98, 0.72);
+  color: #162920;
+  font-family: var(--serif-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: bubblePop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bubblePop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 /* Toast */
 .toast {
   position: absolute;
@@ -1321,18 +1354,6 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.share-footnote {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--ivory-muted);
-}
-
-.share-footnote code {
-  color: var(--gold);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
 /* WebGL fallback */
