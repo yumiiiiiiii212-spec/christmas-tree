@@ -269,6 +269,105 @@ function createCrescentMoonTexture(size = 256) {
   return tex;
 }
 
+function createSnowmanFaceTexture(width = 512, height = 440) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, width, height);
+
+  const cx = width * 0.5;
+
+  // Soft icy-cool shadow shading behind eye sockets for gentle sculpted warmth
+  const drawSocket = (x, y, rx, ry) => {
+    const g = ctx.createRadialGradient(x, y, rx * 0.2, x, y, rx);
+    g.addColorStop(0, 'rgba(130, 152, 156, 0.34)');
+    g.addColorStop(1, 'rgba(130, 152, 156, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawSocket(cx - 64, 152, 48, 56);
+  drawSocket(cx + 64, 152, 48, 56);
+
+  // Subtle warm peach glow under nose & rosy winter cheeks
+  const drawCheek = (x, y) => {
+    const g = ctx.createRadialGradient(x, y, 4, x, y, 48);
+    g.addColorStop(0, 'rgba(235, 168, 138, 0.28)');
+    g.addColorStop(1, 'rgba(235, 168, 138, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 48, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawCheek(cx - 118, 256);
+  drawCheek(cx + 118, 256);
+
+  // Expressive joyful big open D-shaped smile cavity
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - 118, 252);
+  ctx.quadraticCurveTo(cx, 286, cx + 118, 252);
+  ctx.bezierCurveTo(cx + 120, 354, cx + 62, 396, cx, 396);
+  ctx.bezierCurveTo(cx - 62, 396, cx - 120, 354, cx - 118, 252);
+  ctx.closePath();
+
+  const mouthGrad = ctx.createLinearGradient(cx, 252, cx, 396);
+  mouthGrad.addColorStop(0, '#132436');
+  mouthGrad.addColorStop(0.58, '#23405c');
+  mouthGrad.addColorStop(1, '#315678');
+  ctx.fillStyle = mouthGrad;
+  ctx.fill();
+
+  // Clip inside mouth to draw the subtle tongue hint and signature chunky rounded bucktooth
+  ctx.clip();
+
+  const tongueGrad = ctx.createRadialGradient(cx, 396, 8, cx, 394, 72);
+  tongueGrad.addColorStop(0, 'rgba(136, 174, 204, 0.36)');
+  tongueGrad.addColorStop(1, 'rgba(49, 86, 120, 0)');
+  ctx.fillStyle = tongueGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx, 390, 74, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cute signature wide bucktooth right below upper lip
+  const toothGrad = ctx.createLinearGradient(cx, 260, cx, 318);
+  toothGrad.addColorStop(0, '#f7f9fa');
+  toothGrad.addColorStop(1, '#dce5e9');
+  ctx.fillStyle = toothGrad;
+  ctx.beginPath();
+  ctx.roundRect(cx - 42, 256, 84, 52, [6, 6, 14, 14]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(128, 148, 160, 0.38)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Upper inner lip depth rim shadow
+  ctx.strokeStyle = 'rgba(8, 16, 26, 0.55)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(cx - 122, 252);
+  ctx.quadraticCurveTo(cx, 286, cx + 122, 252);
+  ctx.stroke();
+  ctx.restore();
+
+  // Subtle smile corner dimple creases
+  ctx.strokeStyle = 'rgba(116, 138, 144, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx - 122, 248, 14, Math.PI * 0.45, Math.PI * 1.2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 122, 248, 14, -Math.PI * 0.2, Math.PI * 0.55);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createTaperedSpiralGeometry(segments = 320, radialSegments = 8, radiusOffset = 0.13) {
   const samplePts = [];
   const controlCount = 72;
@@ -400,6 +499,7 @@ export class ChristmasTreeScene {
     this.onUserInteract = callbacks.onUserInteract || (() => {});
     this.onInspectFocused = callbacks.onInspectFocused || (() => {});
     this.onGiftClick = callbacks.onGiftClick || (() => {});
+    this.onSnowmanClick = callbacks.onSnowmanClick || (() => {});
 
     this.mode = 'tree'; // 'tree' | 'ring'
     this.morphValue = 0;
@@ -409,11 +509,15 @@ export class ChristmasTreeScene {
     this.cardEntries = new Map();
     this.pickableMeshes = [];
     this.pickableGiftMeshes = [];
+    this.pickableSnowmanMeshes = [];
     this.giftEntries = new Map();
     this.selectedId = null;
     this.hoveredId = null;
     this.activeGiftId = null;
     this.hoveredGiftId = null;
+    this.hoveredSnowman = false;
+    this.snowmanHopTimer = 0;
+    this.snowmanHoverAmount = 0;
     this.syncVersion = 0;
 
     this.isDisposed = false;
@@ -447,6 +551,7 @@ export class ChristmasTreeScene {
     this.initOrnaments();
     this.initGroundHalo();
     this.initGiftBoxes();
+    this.initSnowman();
     this.initSnowfall();
     this.initCardResources();
     this.bindEvents();
@@ -498,7 +603,7 @@ export class ChristmasTreeScene {
       TWO: THREE.TOUCH.DOLLY_ROTATE,
     };
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 28;
+    this.controls.maxDistance = 30;
     this.controls.minPolarAngle = Math.PI * 0.18;
     this.controls.maxPolarAngle = Math.PI * 0.66;
     this.controls.autoRotate = true;
@@ -909,6 +1014,362 @@ export class ChristmasTreeScene {
 
   setActiveGift(id) {
     this.activeGiftId = id && this.giftEntries.has(id) ? id : null;
+  }
+
+  initSnowman() {
+    // Gentle warm bounce point light from the glowing lower tree onto the snowman & nearby gifts
+    this.treeBounceLight = new THREE.PointLight(0xffd788, 3.0, 9.5, 1.35);
+    this.treeBounceLight.position.set(-0.35, TREE_BASE_Y + 1.45, 0.65);
+    this.scene.add(this.treeBounceLight);
+
+    const root = new THREE.Group();
+    const basePos = new THREE.Vector3(-3.16, TREE_BASE_Y - 0.14, 1.32);
+    root.position.copy(basePos);
+    root.rotation.y = 0.44;
+    this.snowmanBasePos = basePos;
+    this.snowmanBaseYaw = 0.44;
+
+    // Soft cool-ivory matte snow albedo balanced below bloom threshold (0.96)
+    const snowMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd9d6,
+      roughness: 0.78,
+      metalness: 0.03,
+    });
+    const coalMat = new THREE.MeshStandardMaterial({
+      color: 0x161a1e,
+      roughness: 0.48,
+      metalness: 0.12,
+    });
+    const twigMat = new THREE.MeshStandardMaterial({
+      color: 0x4d2f1a,
+      roughness: 0.86,
+      metalness: 0.02,
+    });
+    const carrotMat = new THREE.MeshStandardMaterial({
+      color: 0xe96b1f,
+      roughness: 0.52,
+      metalness: 0.04,
+      emissive: new THREE.Color(0x521d04),
+      emissiveIntensity: 0.2,
+    });
+    const eyeWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ecee,
+      roughness: 0.24,
+      metalness: 0.04,
+    });
+    const gleamMat = new THREE.MeshBasicMaterial({ color: 0xf0f4f5 });
+
+    const tagPick = (mesh) => {
+      mesh.userData.isSnowman = true;
+      this.pickableSnowmanMeshes.push(mesh);
+      return mesh;
+    };
+
+    // Soft ambient base glow disc grounding the snowman smoothly on the dark snow floor
+    const baseHaloTex = createSoftGlowTexture('rgba(205, 224, 214, 0.22)', 'rgba(232, 194, 112, 0.08)');
+    const baseHalo = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.55, 1.55),
+      new THREE.MeshBasicMaterial({
+        map: baseHaloTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.72,
+      }),
+    );
+    baseHalo.rotation.x = -Math.PI / 2;
+    baseHalo.position.y = 0.015;
+    root.add(baseHalo);
+
+    const bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
+
+    // Two chunky round snow feet
+    const footGeo = new THREE.SphereGeometry(0.165, 18, 14);
+    const leftFoot = tagPick(new THREE.Mesh(footGeo, snowMat));
+    leftFoot.scale.set(1.02, 0.62, 1.24);
+    leftFoot.position.set(-0.21, 0.095, 0.11);
+    const rightFoot = tagPick(new THREE.Mesh(footGeo, snowMat));
+    rightFoot.scale.set(1.02, 0.62, 1.24);
+    rightFoot.position.set(0.21, 0.095, 0.11);
+    bodyPivot.add(leftFoot, rightFoot);
+
+    // Plump lower belly snowball
+    const lowerBall = tagPick(new THREE.Mesh(new THREE.SphereGeometry(0.47, 28, 22), snowMat));
+    lowerBall.scale.set(1.08, 0.84, 1.0);
+    lowerBall.position.set(0, 0.45, 0);
+    bodyPivot.add(lowerBall);
+
+    // Compact rounded middle torso snowball
+    const midBall = tagPick(new THREE.Mesh(new THREE.SphereGeometry(0.315, 24, 20), snowMat));
+    midBall.scale.set(1.05, 0.82, 0.94);
+    midBall.position.set(0, 0.96, 0.01);
+    bodyPivot.add(midBall);
+
+    // Three organic faceted glossy black coal buttons
+    const coalGeo = new THREE.DodecahedronGeometry(0.068, 1);
+    const buttonCoords = [
+      [0, 0.97, 0.295, [0.96, 0.88, 0.48], 0.15],
+      [0.01, 0.61, 0.44, [1.08, 0.95, 0.48], -0.22],
+      [-0.005, 0.37, 0.465, [1.04, 0.92, 0.48], 0.31],
+    ];
+    buttonCoords.forEach(([x, y, z, sc, rz]) => {
+      const btn = tagPick(new THREE.Mesh(coalGeo, coalMat));
+      btn.position.set(x, y, z);
+      btn.scale.set(sc[0], sc[1], sc[2]);
+      btn.rotation.z = rz;
+      bodyPivot.add(btn);
+    });
+
+    // Helper to build a cheerful curved branching twig arm with 3 small fingers
+    const buildTwigArm = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.29, 1.01, 0.02);
+
+      const mainCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(side * 0.22, 0.08, 0.05),
+        new THREE.Vector3(side * 0.43, 0.24, 0.1),
+      ]);
+      pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(mainCurve, 12, 0.019, 7, false), twigMat)));
+
+      const wrist = new THREE.Vector3(side * 0.42, 0.235, 0.098);
+      const fingers = [
+        new THREE.Vector3(side * 0.55, 0.35, 0.13),
+        new THREE.Vector3(side * 0.58, 0.27, 0.11),
+        new THREE.Vector3(side * 0.52, 0.18, 0.12),
+      ];
+      fingers.forEach((tip) => {
+        const fCurve = new THREE.LineCurve3(wrist, tip);
+        pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(fCurve, 2, 0.0105, 6, false), twigMat)));
+      });
+
+      // Tiny elbow stub twig
+      const thumbCurve = new THREE.LineCurve3(
+        new THREE.Vector3(side * 0.35, 0.175, 0.085),
+        new THREE.Vector3(side * 0.37, 0.29, 0.12),
+      );
+      pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(thumbCurve, 2, 0.01, 6, false), twigMat)));
+
+      return pivot;
+    };
+
+    const leftArm = buildTwigArm(-1);
+    const rightArm = buildTwigArm(1);
+    bodyPivot.add(leftArm, rightArm);
+
+    // Sculpted pear-shaped Olaf-inspired head pivoting gently on top of the middle torso
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 1.16, 0.02);
+    bodyPivot.add(headPivot);
+
+    const profilePairs = [
+      [0.0, 0.0],
+      [0.19, 0.025],
+      [0.295, 0.085],
+      [0.335, 0.175],
+      [0.324, 0.255],
+      [0.28, 0.325],
+      [0.242, 0.39],
+      [0.222, 0.465],
+      [0.204, 0.545],
+      [0.165, 0.615],
+      [0.095, 0.662],
+      [0.0, 0.682],
+    ];
+    const headSpline = new THREE.SplineCurve(profilePairs.map(([r, y]) => new THREE.Vector2(r, y)));
+    const headLathePts = headSpline.getPoints(32);
+    headLathePts[0].x = 0;
+    headLathePts[headLathePts.length - 1].x = 0;
+    const headMesh = tagPick(new THREE.Mesh(new THREE.LatheGeometry(headLathePts, 32), snowMat));
+    headPivot.add(headMesh);
+
+    const sampleHeadRadius = (targetY) => {
+      for (let i = 0; i < headLathePts.length - 1; i++) {
+        const a = headLathePts[i];
+        const b = headLathePts[i + 1];
+        if (targetY >= a.y && targetY <= b.y) {
+          const frac = (targetY - a.y) / Math.max(0.0001, b.y - a.y);
+          return THREE.MathUtils.lerp(a.x, b.x, frac);
+        }
+      }
+      return 0.24;
+    };
+
+    // Contour-wrapped high-DPI face decal (joyful big open D-smile + bucktooth + gentle blush/sockets)
+    const faceTex = createSnowmanFaceTexture(512, 440);
+    const faceGeo = new THREE.PlaneGeometry(1, 1, 28, 22);
+    const fPos = faceGeo.attributes.position;
+    const yMin = 0.075;
+    const yMax = 0.525;
+    const maxPhi = 0.86;
+    for (let i = 0; i < fPos.count; i++) {
+      const u = fPos.getX(i) + 0.5;
+      const v = fPos.getY(i) + 0.5;
+      const y = THREE.MathUtils.lerp(yMin, yMax, v);
+      const phi = (u - 0.5) * 2 * maxPhi;
+      const r = sampleHeadRadius(y) + 0.0065;
+      fPos.setXYZ(i, Math.sin(phi) * r, y, Math.cos(phi) * r);
+    }
+    faceGeo.computeVertexNormals();
+    const faceDecal = tagPick(
+      new THREE.Mesh(
+        faceGeo,
+        new THREE.MeshStandardMaterial({
+          map: faceTex,
+          transparent: true,
+          roughness: 0.72,
+          metalness: 0.02,
+          depthWrite: false,
+        }),
+      ),
+    );
+    headPivot.add(faceDecal);
+
+    // Big lively protruding 3D oval eyes with glossy obsidian pupils and crisp catchlights
+    const eyeGeo = new THREE.SphereGeometry(0.068, 18, 14);
+    const pupilGeo = new THREE.SphereGeometry(0.032, 14, 12);
+    const catchGeo = new THREE.SphereGeometry(0.011, 8, 8);
+    [-1, 1].forEach((side) => {
+      const eyeGroup = new THREE.Group();
+      const ey = 0.39;
+      const ex = side * 0.078;
+      const ez = Math.sqrt(Math.max(0.01, sampleHeadRadius(ey) ** 2 - ex * ex)) - 0.006;
+      eyeGroup.position.set(ex, ey, ez);
+      eyeGroup.rotation.y = side * 0.24;
+
+      const sclera = tagPick(new THREE.Mesh(eyeGeo, eyeWhiteMat));
+      sclera.scale.set(0.84, 1.18, 0.46);
+      eyeGroup.add(sclera);
+
+      const pupil = new THREE.Mesh(pupilGeo, coalMat);
+      pupil.scale.set(0.92, 1.05, 0.55);
+      pupil.position.set(-side * 0.008, 0.002, 0.026);
+      eyeGroup.add(pupil);
+
+      const gleam = new THREE.Mesh(catchGeo, gleamMat);
+      gleam.position.set(-side * 0.002 + 0.011, 0.018, 0.042);
+      eyeGroup.add(gleam);
+
+      // Cheerful raised curved brown brow arched cleanly above each eye
+      const browCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ex - side * 0.048, ey + 0.095, ez - 0.002),
+        new THREE.Vector3(ex, ey + 0.118, ez + 0.008),
+        new THREE.Vector3(ex + side * 0.052, ey + 0.092, ez - 0.022),
+      ]);
+      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(browCurve, 8, 0.011, 6, false), twigMat));
+      headPivot.add(eyeGroup);
+    });
+
+    // Sculpted plump tapered orange carrot nose angled playfully forward and gently upward
+    const carrotPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.06, 0.018),
+      new THREE.Vector2(0.064, 0.06),
+      new THREE.Vector2(0.053, 0.125),
+      new THREE.Vector2(0.041, 0.195),
+      new THREE.Vector2(0.025, 0.26),
+      new THREE.Vector2(0.011, 0.305),
+      new THREE.Vector2(0.0, 0.32),
+    ];
+    const carrotGeo = new THREE.LatheGeometry(carrotPts, 18);
+    carrotGeo.rotateX(Math.PI * 0.5);
+    const carrot = tagPick(new THREE.Mesh(carrotGeo, carrotMat));
+    carrot.position.set(0, 0.315, sampleHeadRadius(0.315) - 0.032);
+    carrot.rotation.x = -0.09;
+    carrot.rotation.y = 0.06;
+    headPivot.add(carrot);
+
+    // Three whimsical bent brown twig hair sprigs sprouting from the top of the head
+    const hairDefs = [
+      [
+        new THREE.Vector3(-0.025, 0.655, 0.0),
+        new THREE.Vector3(-0.075, 0.81, 0.02),
+        new THREE.Vector3(-0.145, 0.94, 0.03),
+      ],
+      [
+        new THREE.Vector3(0.0, 0.668, -0.005),
+        new THREE.Vector3(0.018, 0.84, 0.015),
+        new THREE.Vector3(-0.015, 1.0, 0.025),
+      ],
+      [
+        new THREE.Vector3(0.03, 0.652, -0.01),
+        new THREE.Vector3(0.095, 0.785, -0.01),
+        new THREE.Vector3(0.155, 0.885, 0.01),
+      ],
+    ];
+    hairDefs.forEach((pts) => {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      headPivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.0105, 6, false), twigMat)));
+    });
+
+    this.snowman = {
+      root,
+      bodyPivot,
+      headPivot,
+      leftArm,
+      rightArm,
+    };
+    this.scene.add(root);
+  }
+
+  triggerSnowmanHop() {
+    this.snowmanHopTimer = 1.35;
+  }
+
+  updateSnowman(easedMorph, time, dt) {
+    if (!this.snowman) return;
+    const vis = Math.max(0, 1 - easedMorph * 1.65);
+    this.snowman.root.visible = vis > 0.01;
+    if (this.treeBounceLight) this.treeBounceLight.intensity = 3.0 * vis;
+    if (!this.snowman.root.visible) return;
+
+    const smooth = 1 - Math.exp(-dt * 9.0);
+    const targetHover = this.hoveredSnowman ? 1 : 0;
+    this.snowmanHoverAmount += (targetHover - this.snowmanHoverAmount) * smooth;
+
+    let hopY = 0;
+    let hopWiggle = 0;
+    let waveBoost = 0;
+    let stretchY = 1;
+    if (this.snowmanHopTimer > 0) {
+      this.snowmanHopTimer = Math.max(0, this.snowmanHopTimer - dt);
+      const progress = 1 - this.snowmanHopTimer / 1.35;
+      // Cheerful double hop arc with subtle squash-and-stretch
+      const bounce = Math.abs(Math.sin(progress * Math.PI * 2));
+      const decay = 1 - progress * 0.35;
+      hopY = bounce * 0.42 * decay;
+      stretchY = 1 + (bounce - 0.35) * 0.09 * decay;
+      hopWiggle = Math.sin(progress * Math.PI * 4) * 0.16 * (1 - progress * 0.3);
+      waveBoost = Math.sin(progress * Math.PI * 8) * 0.48 * (1 - progress * 0.25);
+    }
+
+    const idleSway = Math.sin(time * 1.55) * 0.042;
+    const idleBob = Math.sin(time * 3.1) * 0.012;
+    const invXZ = 1 / Math.sqrt(stretchY);
+
+    this.snowman.root.position.set(
+      this.snowmanBasePos.x,
+      this.snowmanBasePos.y + hopY + idleBob - easedMorph * 0.65,
+      this.snowmanBasePos.z,
+    );
+    this.snowman.root.scale.set(
+      vis * invXZ * (1 + this.snowmanHoverAmount * 0.04),
+      vis * stretchY * (1 + this.snowmanHoverAmount * 0.04),
+      vis * invXZ * (1 + this.snowmanHoverAmount * 0.04),
+    );
+    this.snowman.root.rotation.y = this.snowmanBaseYaw + Math.sin(time * 0.85) * 0.08 + hopWiggle * 1.25;
+
+    this.snowman.bodyPivot.rotation.z = idleSway + hopWiggle * 0.55;
+    this.snowman.headPivot.rotation.z = -idleSway * 0.75 + Math.sin(time * 1.1 + 0.6) * 0.055 + this.snowmanHoverAmount * 0.09;
+    this.snowman.headPivot.rotation.x = -0.04 - this.snowmanHoverAmount * 0.08 - hopY * 0.18;
+
+    const armIdle = Math.sin(time * 2.2) * 0.1;
+    const armLift = this.snowmanHoverAmount * 0.26;
+    this.snowman.leftArm.rotation.z = -armIdle - armLift - waveBoost;
+    this.snowman.rightArm.rotation.z = armIdle + armLift + waveBoost;
+    this.snowman.leftArm.rotation.y = Math.cos(time * 1.6) * 0.1;
+    this.snowman.rightArm.rotation.y = -Math.cos(time * 1.6) * 0.1;
   }
 
   initFoliageAndAura() {
@@ -1540,11 +2001,11 @@ export class ChristmasTreeScene {
       };
     }
 
-    const fitTreeWidthDist = 3.45 / hTan;
-    const dist = Math.min(24.5, Math.max(14.35, fitTreeWidthDist));
+    const fitTreeWidthDist = 4.18 / hTan;
+    const dist = Math.min(27.5, Math.max(14.55, fitTreeWidthDist));
     return {
-      position: new THREE.Vector3(0, aspect < 0.72 ? 0.55 : 0.72, dist),
-      target: new THREE.Vector3(0, -0.16, 0),
+      position: new THREE.Vector3(0, aspect < 0.72 ? 0.52 : 0.68, dist),
+      target: new THREE.Vector3(0, -0.32, 0),
     };
   }
 
@@ -1874,17 +2335,23 @@ export class ChristmasTreeScene {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const targets =
         this.mode === 'tree' && this.morphValue < 0.25
-          ? [...this.pickableMeshes, ...this.pickableGiftMeshes]
+          ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
           : this.pickableMeshes;
       const hits = this.raycaster.intersectObjects(targets, false);
       const hitData = hits.length > 0 ? hits[0].object.userData : null;
       const hitPhotoId = hitData?.photoId || null;
       const hitGiftId = hitData?.giftId || null;
+      const hitSnowman = Boolean(hitData?.isSnowman);
 
-      if (hitPhotoId !== this.hoveredId || hitGiftId !== this.hoveredGiftId) {
+      if (
+        hitPhotoId !== this.hoveredId ||
+        hitGiftId !== this.hoveredGiftId ||
+        hitSnowman !== this.hoveredSnowman
+      ) {
         this.hoveredId = hitPhotoId;
         this.hoveredGiftId = hitGiftId;
-        dom.style.cursor = hitPhotoId || hitGiftId ? 'pointer' : 'grab';
+        this.hoveredSnowman = hitSnowman;
+        dom.style.cursor = hitPhotoId || hitGiftId || hitSnowman ? 'pointer' : 'grab';
         this.onHoverChange(hitPhotoId);
       }
     };
@@ -1907,7 +2374,7 @@ export class ChristmasTreeScene {
         this.raycaster.setFromCamera(this.pointerNdc, this.camera);
         const targets =
           this.mode === 'tree' && this.morphValue < 0.25
-            ? [...this.pickableMeshes, ...this.pickableGiftMeshes]
+            ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
             : this.pickableMeshes;
         const hits = this.raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
@@ -1923,13 +2390,18 @@ export class ChristmasTreeScene {
             this.setActiveGift(hitData.giftId);
             this.onGiftClick(hitData.giftId);
             this.onUserInteract();
+          } else if (hitData?.isSnowman) {
+            this.triggerSnowmanHop();
+            this.onSnowmanClick();
+            this.onUserInteract();
           }
         } else if (this.selectedId) {
           this.clearSelection(true);
         }
       }
       if (event.pointerType === 'mouse') {
-        dom.style.cursor = this.hoveredId || this.hoveredGiftId ? 'pointer' : 'grab';
+        dom.style.cursor =
+          this.hoveredId || this.hoveredGiftId || this.hoveredSnowman ? 'pointer' : 'grab';
       }
     };
 
@@ -1945,9 +2417,10 @@ export class ChristmasTreeScene {
       if (event.pointerType !== 'mouse') return;
       this.activePointers.delete(event.pointerId);
       this.pointerDownPos = null;
-      if (this.hoveredId || this.hoveredGiftId) {
+      if (this.hoveredId || this.hoveredGiftId || this.hoveredSnowman) {
         this.hoveredId = null;
         this.hoveredGiftId = null;
+        this.hoveredSnowman = false;
         this.onHoverChange(null);
       }
       dom.style.cursor = 'grab';
@@ -2117,6 +2590,7 @@ export class ChristmasTreeScene {
     }
     this.updateShootingStars(dt);
     this.updateGiftBoxes(easedMorph, t, dt);
+    this.updateSnowman(easedMorph, t, dt);
 
     this.updateCards(easedMorph, t, dt);
 
@@ -2135,7 +2609,12 @@ export class ChristmasTreeScene {
     }
 
     this.controls.autoRotate =
-      !this.externalPause && !this.selectedId && !this.hoveredId && !this.hoveredGiftId && !this.activeGiftId;
+      !this.externalPause &&
+      !this.selectedId &&
+      !this.hoveredId &&
+      !this.hoveredGiftId &&
+      !this.hoveredSnowman &&
+      !this.activeGiftId;
     this.controls.autoRotateSpeed = THREE.MathUtils.lerp(0.24, 0.1, easedMorph);
     this.controls.update();
     this.composer.render();

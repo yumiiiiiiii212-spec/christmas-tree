@@ -59,6 +59,7 @@ const el = {
   btnInspectFocused: document.getElementById('btnInspectFocused'),
   btnEditFocused: document.getElementById('btnEditFocused'),
   btnCloseFocus: document.getElementById('btnCloseFocus'),
+  snowmanBubble: document.getElementById('snowmanBubble'),
   toast: document.getElementById('toast'),
   dropOverlay: document.getElementById('dropOverlay'),
   drawerBackdrop: document.getElementById('drawerBackdrop'),
@@ -165,6 +166,8 @@ const state = {
   clearConfirmTimer: null,
   clearConfirmArmed: false,
   toastTimer: null,
+  snowmanBubbleTimer: null,
+  snowmanLineIndex: 0,
   cardSaveTimer: null,
   dragDepth: 0,
   storageAvailable: true,
@@ -176,6 +179,25 @@ const IS_TOUCH_PRIMARY =
   window.matchMedia('(pointer: coarse)').matches;
 
 let scene = null;
+
+const SNOWMAN_LINES = [
+  '嗨！我喜欢热情的拥抱 ✦',
+  '有些人，值得你为他融化 ✨',
+  '圣诞快乐！旁边的礼盒里可以藏照片哦',
+  '愿今晚的极光和星光，都悄悄偏爱你',
+  '再点一次聚焦中的拍立得，可以看高清大图哦',
+];
+
+function showSnowmanGreeting() {
+  const line = SNOWMAN_LINES[state.snowmanLineIndex % SNOWMAN_LINES.length];
+  state.snowmanLineIndex++;
+  el.snowmanBubble.textContent = line;
+  el.snowmanBubble.hidden = false;
+  clearTimeout(state.snowmanBubbleTimer);
+  state.snowmanBubbleTimer = setTimeout(() => {
+    el.snowmanBubble.hidden = true;
+  }, 3200);
+}
 
 function showToast(message, duration = 2600) {
   el.toast.textContent = message;
@@ -1573,6 +1595,9 @@ async function bootstrap() {
       },
       onGiftClick: (giftId) => {
         setTimeout(() => openGiftModal(giftId), 220);
+      },
+      onSnowmanClick: () => {
+        showSnowmanGreeting();
       },
       onUserInteract: () => {
         el.dockHint.classList.add('is-subtle');
