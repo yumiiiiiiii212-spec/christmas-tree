@@ -269,103 +269,24 @@ function createCrescentMoonTexture(size = 256) {
   return tex;
 }
 
-function createSnowmanFaceTexture(width = 512, height = 440) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, width, height);
+function getSnowGroundHeight(x, z) {
+  const r = Math.hypot(x, z);
+  // Wide soft pillowy rolling snowdrifts starting smoothly outside the cozy tree clearing
+  const driftMask = THREE.MathUtils.smoothstep(r, 3.2, 13.5);
+  const hills =
+    Math.sin(x * 0.16 + 0.5) * Math.cos(z * 0.14 - 0.3) * 0.72 +
+    Math.sin(x * 0.31 - z * 0.24) * 0.28 +
+    Math.cos(r * 0.22 - 1.1) * 0.32;
+  const micro = Math.sin(x * 1.15 + z * 0.85) * 0.022 + Math.cos(x * 0.72 - z * 1.32) * 0.018;
+  const horizonLift = THREE.MathUtils.smoothstep(r, 12.0, 34.0) * 1.25;
 
-  const cx = width * 0.5;
+  // Subtle cushioned mound directly under tree trunk & cozy dimple nest under Olaf's feet
+  const treeMound = Math.exp(-r * r * 0.48) * 0.1;
+  const dxS = x - -3.22;
+  const dzS = z - 1.36;
+  const olafNest = -Math.exp(-(dxS * dxS + dzS * dzS) * 2.2) * 0.048;
 
-  // Soft icy-cool shadow shading behind eye sockets for gentle sculpted warmth
-  const drawSocket = (x, y, rx, ry) => {
-    const g = ctx.createRadialGradient(x, y, rx * 0.2, x, y, rx);
-    g.addColorStop(0, 'rgba(130, 152, 156, 0.34)');
-    g.addColorStop(1, 'rgba(130, 152, 156, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  drawSocket(cx - 64, 152, 48, 56);
-  drawSocket(cx + 64, 152, 48, 56);
-
-  // Subtle warm peach glow under nose & rosy winter cheeks
-  const drawCheek = (x, y) => {
-    const g = ctx.createRadialGradient(x, y, 4, x, y, 48);
-    g.addColorStop(0, 'rgba(235, 168, 138, 0.28)');
-    g.addColorStop(1, 'rgba(235, 168, 138, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, 48, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  drawCheek(cx - 118, 256);
-  drawCheek(cx + 118, 256);
-
-  // Expressive joyful big open D-shaped smile cavity
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(cx - 118, 252);
-  ctx.quadraticCurveTo(cx, 286, cx + 118, 252);
-  ctx.bezierCurveTo(cx + 120, 354, cx + 62, 396, cx, 396);
-  ctx.bezierCurveTo(cx - 62, 396, cx - 120, 354, cx - 118, 252);
-  ctx.closePath();
-
-  const mouthGrad = ctx.createLinearGradient(cx, 252, cx, 396);
-  mouthGrad.addColorStop(0, '#132436');
-  mouthGrad.addColorStop(0.58, '#23405c');
-  mouthGrad.addColorStop(1, '#315678');
-  ctx.fillStyle = mouthGrad;
-  ctx.fill();
-
-  // Clip inside mouth to draw the subtle tongue hint and signature chunky rounded bucktooth
-  ctx.clip();
-
-  const tongueGrad = ctx.createRadialGradient(cx, 396, 8, cx, 394, 72);
-  tongueGrad.addColorStop(0, 'rgba(136, 174, 204, 0.36)');
-  tongueGrad.addColorStop(1, 'rgba(49, 86, 120, 0)');
-  ctx.fillStyle = tongueGrad;
-  ctx.beginPath();
-  ctx.ellipse(cx, 390, 74, 34, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cute signature wide bucktooth right below upper lip
-  const toothGrad = ctx.createLinearGradient(cx, 260, cx, 318);
-  toothGrad.addColorStop(0, '#f7f9fa');
-  toothGrad.addColorStop(1, '#dce5e9');
-  ctx.fillStyle = toothGrad;
-  ctx.beginPath();
-  ctx.roundRect(cx - 42, 256, 84, 52, [6, 6, 14, 14]);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(128, 148, 160, 0.38)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Upper inner lip depth rim shadow
-  ctx.strokeStyle = 'rgba(8, 16, 26, 0.55)';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(cx - 122, 252);
-  ctx.quadraticCurveTo(cx, 286, cx + 122, 252);
-  ctx.stroke();
-  ctx.restore();
-
-  // Subtle smile corner dimple creases
-  ctx.strokeStyle = 'rgba(116, 138, 144, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(cx - 122, 248, 14, Math.PI * 0.45, Math.PI * 1.2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx + 122, 248, 14, -Math.PI * 0.2, Math.PI * 0.55);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return hills * driftMask + micro * (0.45 + driftMask * 0.9) + horizonLift + treeMound + olafNest;
 }
 
 function createTaperedSpiralGeometry(segments = 320, radialSegments = 8, radiusOffset = 0.13) {
@@ -550,6 +471,7 @@ export class ChristmasTreeScene {
     this.initTopperStar();
     this.initOrnaments();
     this.initGroundHalo();
+    this.initSnowGround();
     this.initGiftBoxes();
     this.initSnowman();
     this.initSnowfall();
@@ -603,7 +525,7 @@ export class ChristmasTreeScene {
       TWO: THREE.TOUCH.DOLLY_ROTATE,
     };
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 30;
+    this.controls.maxDistance = 32;
     this.controls.minPolarAngle = Math.PI * 0.18;
     this.controls.maxPolarAngle = Math.PI * 0.66;
     this.controls.autoRotate = true;
@@ -845,6 +767,145 @@ export class ChristmasTreeScene {
     }
   }
 
+  initSnowGround() {
+    const segs = this.isCompactMobile ? 72 : 112;
+    const geo = new THREE.PlaneGeometry(76, 76, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, getSnowGroundHeight(x, z));
+    }
+    geo.computeVertexNormals();
+
+    this.snowGroundMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1 },
+        uOlafPos: { value: new THREE.Vector2(-3.22, 1.36) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec2 uOlafPos;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        void main() {
+          vec2 xz = vWorldPos.xz;
+          float r = length(xz);
+          if (r > 36.5) discard;
+
+          // Multi-scale wind-swept snowdrifts and soft powdery micro-grain
+          float nLarge = vnoise(xz * 0.42);
+          float nMed = vnoise(xz * 1.45 + vec2(2.3, -1.7));
+          float nFine = vnoise(xz * 5.8 - vec2(4.1, 3.2));
+          vec3 N = normalize(vNormalW + vec3(
+            (nMed - 0.5) * 0.16 + (nFine - 0.5) * 0.08,
+            0.0,
+            (nLarge - 0.5) * 0.14 + (nFine - 0.5) * 0.08
+          ));
+
+          // Bright fairytale moonlit powdery snow kept neatly below bloom threshold (0.96)
+          vec3 moonDir = normalize(vec3(-0.52, 0.68, -0.52));
+          vec3 fillDir = normalize(vec3(0.35, 0.85, 0.42));
+          float moonDiff = clamp(dot(N, moonDir) * 0.5 + 0.5, 0.0, 1.0);
+          float fillDiff = clamp(dot(N, fillDir) * 0.5 + 0.5, 0.0, 1.0);
+
+          vec3 snowShadow = vec3(0.14, 0.23, 0.30);
+          vec3 snowMid = vec3(0.30, 0.40, 0.47);
+          vec3 snowBright = vec3(0.45, 0.54, 0.60);
+          vec3 col = mix(snowShadow, snowMid, smoothstep(0.22, 0.72, fillDiff));
+          col = mix(col, snowBright, smoothstep(0.46, 0.92, moonDiff) * (0.55 + 0.45 * nLarge));
+          // Powder sparkle pillow lift right across foreground drifts
+          col += vec3(0.035, 0.042, 0.046) * (nFine - 0.45);
+
+          // Warm golden champagne light pool spilled beneath the Christmas tree
+          float treePool = exp(-r * r * 0.072);
+          float treeCore = exp(-r * r * 0.24);
+          col += vec3(0.34, 0.24, 0.09) * treePool;
+          col += vec3(0.18, 0.13, 0.045) * treeCore;
+
+          // Subtle recessed cool-blue contact shadows & soft footprint nests
+          vec2 dOlaf = (xz - uOlafPos) * vec2(1.0, 1.38);
+          float olafShadow = exp(-dot(dOlaf, dOlaf) * 2.15);
+          // Slight double-foot depression ring right around Olaf's snow shoes
+          float olafRim = exp(-pow(length(dOlaf) - 0.72, 2.0) * 14.0) * 0.06;
+          col *= 1.0 - olafShadow * 0.42;
+          col += vec3(0.09, 0.11, 0.13) * olafRim;
+
+          vec2 g0 = (xz - vec2(-2.02, 1.98));
+          vec2 g1 = (xz - vec2(2.06, 1.85));
+          vec2 g2 = (xz - vec2(2.22, -1.75));
+          vec2 g3 = (xz - vec2(-2.18, -1.84));
+          float giftAO =
+            exp(-dot(g0, g0) * 4.2) +
+            exp(-dot(g1, g1) * 4.8) +
+            exp(-dot(g2, g2) * 4.8) +
+            exp(-dot(g3, g3) * 4.4);
+          col *= 1.0 - min(0.5, giftAO * 0.46);
+
+          // Delicate twinkling diamond snow crystals across sunlit foreground snow
+          vec2 cell = floor(xz * 10.5);
+          float rnd = hash21(cell);
+          if (rnd > 0.968 && r < 18.0) {
+            vec2 local = fract(xz * 10.5) - 0.5;
+            float dotMask = smoothstep(0.32, 0.0, length(local));
+            float tw = pow(0.5 + 0.5 * sin(uTime * 2.4 + rnd * 90.0), 4.0);
+            float nearFade = 1.0 - smoothstep(8.0, 18.0, r);
+            col += vec3(0.75, 0.72, 0.58) * dotMask * tw * nearFade;
+          }
+
+          // Smooth twilight haze fading far snowfield effortlessly into the pine horizon
+          vec3 fogCol = vec3(0.012, 0.036, 0.030);
+          float fogFactor = smoothstep(11.5, 32.0, r);
+          col = mix(col, fogCol, fogFactor);
+          float edgeAlpha = 1.0 - smoothstep(24.0, 34.5, r);
+
+          // Cap gentle snow radiance below bloom threshold so the bright snow stays silky textured
+          col = min(col, vec3(0.88, 0.86, 0.82));
+          gl_FragColor = vec4(col, edgeAlpha * uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+    });
+
+    this.snowGroundMesh = new THREE.Mesh(geo, this.snowGroundMat);
+    this.snowGroundMesh.position.y = TREE_BASE_Y - 0.16;
+    this.snowGroundMesh.renderOrder = 0;
+    this.scene.add(this.snowGroundMesh);
+  }
+
   initGiftBoxes() {
     // Soft ambient + key lights solely for satin gift boxes (MeshBasic/ShaderMaterial unaffected)
     this.giftHemiLight = new THREE.HemisphereLight(0xfff1d4, 0x0b2c20, 1.35);
@@ -1017,359 +1078,151 @@ export class ChristmasTreeScene {
   }
 
   initSnowman() {
-    // Gentle warm bounce point light from the glowing lower tree onto the snowman & nearby gifts
-    this.treeBounceLight = new THREE.PointLight(0xffd788, 3.0, 9.5, 1.35);
+    // Gentle warm bounce point light from the glowing lower tree onto the nearby satin gift boxes
+    this.treeBounceLight = new THREE.PointLight(0xffd788, 2.8, 9.5, 1.35);
     this.treeBounceLight.position.set(-0.35, TREE_BASE_Y + 1.45, 0.65);
     this.scene.add(this.treeBounceLight);
 
     const root = new THREE.Group();
-    const basePos = new THREE.Vector3(-3.16, TREE_BASE_Y - 0.14, 1.32);
-    root.position.copy(basePos);
-    root.rotation.y = 0.44;
-    this.snowmanBasePos = basePos;
-    this.snowmanBaseYaw = 0.44;
+    const treePos = new THREE.Vector3(-3.22, TREE_BASE_Y - 0.21, 1.36);
+    const ringPos = new THREE.Vector3(-4.45, -2.25, 2.45);
+    root.position.copy(treePos);
+    this.snowmanTreePos = treePos;
+    this.snowmanRingPos = ringPos;
 
-    // Soft cool-ivory matte snow albedo balanced below bloom threshold (0.96)
-    const snowMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd9d6,
-      roughness: 0.78,
-      metalness: 0.03,
-    });
-    const coalMat = new THREE.MeshStandardMaterial({
-      color: 0x161a1e,
-      roughness: 0.48,
-      metalness: 0.12,
-    });
-    const twigMat = new THREE.MeshStandardMaterial({
-      color: 0x4d2f1a,
-      roughness: 0.86,
-      metalness: 0.02,
-    });
-    const carrotMat = new THREE.MeshStandardMaterial({
-      color: 0xe96b1f,
-      roughness: 0.52,
-      metalness: 0.04,
-      emissive: new THREE.Color(0x521d04),
-      emissiveIntensity: 0.2,
-    });
-    const eyeWhiteMat = new THREE.MeshStandardMaterial({
-      color: 0xe6ecee,
-      roughness: 0.24,
-      metalness: 0.04,
-    });
-    const gleamMat = new THREE.MeshBasicMaterial({ color: 0xf0f4f5 });
+    const billboard = new THREE.Group();
+    root.add(billboard);
 
-    const tagPick = (mesh) => {
-      mesh.userData.isSnowman = true;
-      this.pickableSnowmanMeshes.push(mesh);
-      return mesh;
-    };
+    const spriteHeight = 2.34;
+    const spriteAspect = 572 / 776;
+    const spriteWidth = spriteHeight * spriteAspect;
 
-    // Soft ambient base glow disc grounding the snowman smoothly on the dark snow floor
-    const baseHaloTex = createSoftGlowTexture('rgba(205, 224, 214, 0.22)', 'rgba(232, 194, 112, 0.08)');
-    const baseHalo = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.55, 1.55),
-      new THREE.MeshBasicMaterial({
-        map: baseHaloTex,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        opacity: 0.72,
-      }),
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load('./assets/snowman.png');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = this.maxAnisotropy;
+    this.snowmanTexture = tex;
+
+    // Anchor geometry bottom-center at y = 0 so sway and squash-stretch pivot right at his feet
+    const planeGeo = new THREE.PlaneGeometry(spriteWidth, spriteHeight);
+    planeGeo.translate(0, spriteHeight * 0.5, 0);
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: new THREE.Color(0.87, 0.86, 0.85),
+      transparent: true,
+      depthWrite: false,
+    });
+    const visualMesh = new THREE.Mesh(planeGeo, mat);
+    visualMesh.renderOrder = 3;
+    billboard.add(visualMesh);
+
+    // Subtle warm backlit aura intensifying gently on hover
+    const auraTex = createSoftGlowTexture('rgba(255, 238, 188, 0.52)', 'rgba(182, 224, 214, 0.16)');
+    const auraMat = new THREE.SpriteMaterial({
+      map: auraTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      opacity: 0.16,
+    });
+    const auraSprite = new THREE.Sprite(auraMat);
+    auraSprite.position.set(0, spriteHeight * 0.44, -0.08);
+    auraSprite.scale.set(2.15, 2.55, 1);
+    billboard.add(auraSprite);
+
+    // Soft floating snow-cloud mist appearing only in Nebula Photo Ring mode under his feet
+    const cloudTex = createSoftGlowTexture('rgba(232, 242, 248, 0.72)', 'rgba(244, 216, 152, 0.24)');
+    const cloudMat = new THREE.SpriteMaterial({
+      map: cloudTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0,
+    });
+    const ringCloud = new THREE.Sprite(cloudMat);
+    ringCloud.position.set(0, 0.06, -0.04);
+    ringCloud.scale.set(1.9, 0.58, 1);
+    billboard.add(ringCloud);
+
+    // Tight inner hitbox so transparent padding outside twig arms never intercepts nearby gift clicks
+    const hitGeo = new THREE.PlaneGeometry(spriteWidth * 0.68, spriteHeight * 0.88);
+    hitGeo.translate(0, spriteHeight * 0.44, 0.02);
+    const hitMesh = new THREE.Mesh(
+      hitGeo,
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     );
-    baseHalo.rotation.x = -Math.PI / 2;
-    baseHalo.position.y = 0.015;
-    root.add(baseHalo);
-
-    const bodyPivot = new THREE.Group();
-    root.add(bodyPivot);
-
-    // Two chunky round snow feet
-    const footGeo = new THREE.SphereGeometry(0.165, 18, 14);
-    const leftFoot = tagPick(new THREE.Mesh(footGeo, snowMat));
-    leftFoot.scale.set(1.02, 0.62, 1.24);
-    leftFoot.position.set(-0.21, 0.095, 0.11);
-    const rightFoot = tagPick(new THREE.Mesh(footGeo, snowMat));
-    rightFoot.scale.set(1.02, 0.62, 1.24);
-    rightFoot.position.set(0.21, 0.095, 0.11);
-    bodyPivot.add(leftFoot, rightFoot);
-
-    // Plump lower belly snowball
-    const lowerBall = tagPick(new THREE.Mesh(new THREE.SphereGeometry(0.47, 28, 22), snowMat));
-    lowerBall.scale.set(1.08, 0.84, 1.0);
-    lowerBall.position.set(0, 0.45, 0);
-    bodyPivot.add(lowerBall);
-
-    // Compact rounded middle torso snowball
-    const midBall = tagPick(new THREE.Mesh(new THREE.SphereGeometry(0.315, 24, 20), snowMat));
-    midBall.scale.set(1.05, 0.82, 0.94);
-    midBall.position.set(0, 0.96, 0.01);
-    bodyPivot.add(midBall);
-
-    // Three organic faceted glossy black coal buttons
-    const coalGeo = new THREE.DodecahedronGeometry(0.068, 1);
-    const buttonCoords = [
-      [0, 0.97, 0.295, [0.96, 0.88, 0.48], 0.15],
-      [0.01, 0.61, 0.44, [1.08, 0.95, 0.48], -0.22],
-      [-0.005, 0.37, 0.465, [1.04, 0.92, 0.48], 0.31],
-    ];
-    buttonCoords.forEach(([x, y, z, sc, rz]) => {
-      const btn = tagPick(new THREE.Mesh(coalGeo, coalMat));
-      btn.position.set(x, y, z);
-      btn.scale.set(sc[0], sc[1], sc[2]);
-      btn.rotation.z = rz;
-      bodyPivot.add(btn);
-    });
-
-    // Helper to build a cheerful curved branching twig arm with 3 small fingers
-    const buildTwigArm = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.29, 1.01, 0.02);
-
-      const mainCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(side * 0.22, 0.08, 0.05),
-        new THREE.Vector3(side * 0.43, 0.24, 0.1),
-      ]);
-      pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(mainCurve, 12, 0.019, 7, false), twigMat)));
-
-      const wrist = new THREE.Vector3(side * 0.42, 0.235, 0.098);
-      const fingers = [
-        new THREE.Vector3(side * 0.55, 0.35, 0.13),
-        new THREE.Vector3(side * 0.58, 0.27, 0.11),
-        new THREE.Vector3(side * 0.52, 0.18, 0.12),
-      ];
-      fingers.forEach((tip) => {
-        const fCurve = new THREE.LineCurve3(wrist, tip);
-        pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(fCurve, 2, 0.0105, 6, false), twigMat)));
-      });
-
-      // Tiny elbow stub twig
-      const thumbCurve = new THREE.LineCurve3(
-        new THREE.Vector3(side * 0.35, 0.175, 0.085),
-        new THREE.Vector3(side * 0.37, 0.29, 0.12),
-      );
-      pivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(thumbCurve, 2, 0.01, 6, false), twigMat)));
-
-      return pivot;
-    };
-
-    const leftArm = buildTwigArm(-1);
-    const rightArm = buildTwigArm(1);
-    bodyPivot.add(leftArm, rightArm);
-
-    // Sculpted pear-shaped Olaf-inspired head pivoting gently on top of the middle torso
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 1.16, 0.02);
-    bodyPivot.add(headPivot);
-
-    const profilePairs = [
-      [0.0, 0.0],
-      [0.19, 0.025],
-      [0.295, 0.085],
-      [0.335, 0.175],
-      [0.324, 0.255],
-      [0.28, 0.325],
-      [0.242, 0.39],
-      [0.222, 0.465],
-      [0.204, 0.545],
-      [0.165, 0.615],
-      [0.095, 0.662],
-      [0.0, 0.682],
-    ];
-    const headSpline = new THREE.SplineCurve(profilePairs.map(([r, y]) => new THREE.Vector2(r, y)));
-    const headLathePts = headSpline.getPoints(32);
-    headLathePts[0].x = 0;
-    headLathePts[headLathePts.length - 1].x = 0;
-    const headMesh = tagPick(new THREE.Mesh(new THREE.LatheGeometry(headLathePts, 32), snowMat));
-    headPivot.add(headMesh);
-
-    const sampleHeadRadius = (targetY) => {
-      for (let i = 0; i < headLathePts.length - 1; i++) {
-        const a = headLathePts[i];
-        const b = headLathePts[i + 1];
-        if (targetY >= a.y && targetY <= b.y) {
-          const frac = (targetY - a.y) / Math.max(0.0001, b.y - a.y);
-          return THREE.MathUtils.lerp(a.x, b.x, frac);
-        }
-      }
-      return 0.24;
-    };
-
-    // Contour-wrapped high-DPI face decal (joyful big open D-smile + bucktooth + gentle blush/sockets)
-    const faceTex = createSnowmanFaceTexture(512, 440);
-    const faceGeo = new THREE.PlaneGeometry(1, 1, 28, 22);
-    const fPos = faceGeo.attributes.position;
-    const yMin = 0.075;
-    const yMax = 0.525;
-    const maxPhi = 0.86;
-    for (let i = 0; i < fPos.count; i++) {
-      const u = fPos.getX(i) + 0.5;
-      const v = fPos.getY(i) + 0.5;
-      const y = THREE.MathUtils.lerp(yMin, yMax, v);
-      const phi = (u - 0.5) * 2 * maxPhi;
-      const r = sampleHeadRadius(y) + 0.0065;
-      fPos.setXYZ(i, Math.sin(phi) * r, y, Math.cos(phi) * r);
-    }
-    faceGeo.computeVertexNormals();
-    const faceDecal = tagPick(
-      new THREE.Mesh(
-        faceGeo,
-        new THREE.MeshStandardMaterial({
-          map: faceTex,
-          transparent: true,
-          roughness: 0.72,
-          metalness: 0.02,
-          depthWrite: false,
-        }),
-      ),
-    );
-    headPivot.add(faceDecal);
-
-    // Big lively protruding 3D oval eyes with glossy obsidian pupils and crisp catchlights
-    const eyeGeo = new THREE.SphereGeometry(0.068, 18, 14);
-    const pupilGeo = new THREE.SphereGeometry(0.032, 14, 12);
-    const catchGeo = new THREE.SphereGeometry(0.011, 8, 8);
-    [-1, 1].forEach((side) => {
-      const eyeGroup = new THREE.Group();
-      const ey = 0.39;
-      const ex = side * 0.078;
-      const ez = Math.sqrt(Math.max(0.01, sampleHeadRadius(ey) ** 2 - ex * ex)) - 0.006;
-      eyeGroup.position.set(ex, ey, ez);
-      eyeGroup.rotation.y = side * 0.24;
-
-      const sclera = tagPick(new THREE.Mesh(eyeGeo, eyeWhiteMat));
-      sclera.scale.set(0.84, 1.18, 0.46);
-      eyeGroup.add(sclera);
-
-      const pupil = new THREE.Mesh(pupilGeo, coalMat);
-      pupil.scale.set(0.92, 1.05, 0.55);
-      pupil.position.set(-side * 0.008, 0.002, 0.026);
-      eyeGroup.add(pupil);
-
-      const gleam = new THREE.Mesh(catchGeo, gleamMat);
-      gleam.position.set(-side * 0.002 + 0.011, 0.018, 0.042);
-      eyeGroup.add(gleam);
-
-      // Cheerful raised curved brown brow arched cleanly above each eye
-      const browCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(ex - side * 0.048, ey + 0.095, ez - 0.002),
-        new THREE.Vector3(ex, ey + 0.118, ez + 0.008),
-        new THREE.Vector3(ex + side * 0.052, ey + 0.092, ez - 0.022),
-      ]);
-      headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(browCurve, 8, 0.011, 6, false), twigMat));
-      headPivot.add(eyeGroup);
-    });
-
-    // Sculpted plump tapered orange carrot nose angled playfully forward and gently upward
-    const carrotPts = [
-      new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.06, 0.018),
-      new THREE.Vector2(0.064, 0.06),
-      new THREE.Vector2(0.053, 0.125),
-      new THREE.Vector2(0.041, 0.195),
-      new THREE.Vector2(0.025, 0.26),
-      new THREE.Vector2(0.011, 0.305),
-      new THREE.Vector2(0.0, 0.32),
-    ];
-    const carrotGeo = new THREE.LatheGeometry(carrotPts, 18);
-    carrotGeo.rotateX(Math.PI * 0.5);
-    const carrot = tagPick(new THREE.Mesh(carrotGeo, carrotMat));
-    carrot.position.set(0, 0.315, sampleHeadRadius(0.315) - 0.032);
-    carrot.rotation.x = -0.09;
-    carrot.rotation.y = 0.06;
-    headPivot.add(carrot);
-
-    // Three whimsical bent brown twig hair sprigs sprouting from the top of the head
-    const hairDefs = [
-      [
-        new THREE.Vector3(-0.025, 0.655, 0.0),
-        new THREE.Vector3(-0.075, 0.81, 0.02),
-        new THREE.Vector3(-0.145, 0.94, 0.03),
-      ],
-      [
-        new THREE.Vector3(0.0, 0.668, -0.005),
-        new THREE.Vector3(0.018, 0.84, 0.015),
-        new THREE.Vector3(-0.015, 1.0, 0.025),
-      ],
-      [
-        new THREE.Vector3(0.03, 0.652, -0.01),
-        new THREE.Vector3(0.095, 0.785, -0.01),
-        new THREE.Vector3(0.155, 0.885, 0.01),
-      ],
-    ];
-    hairDefs.forEach((pts) => {
-      const curve = new THREE.CatmullRomCurve3(pts);
-      headPivot.add(tagPick(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.0105, 6, false), twigMat)));
-    });
+    hitMesh.userData.isSnowman = true;
+    this.pickableSnowmanMeshes.push(hitMesh);
+    billboard.add(hitMesh);
 
     this.snowman = {
       root,
-      bodyPivot,
-      headPivot,
-      leftArm,
-      rightArm,
+      billboard,
+      visualMesh,
+      mat,
+      auraMat,
+      ringCloud,
+      cloudMat,
     };
     this.scene.add(root);
   }
 
   triggerSnowmanHop() {
-    this.snowmanHopTimer = 1.35;
+    this.snowmanHopTimer = 1.25;
   }
 
   updateSnowman(easedMorph, time, dt) {
     if (!this.snowman) return;
-    const vis = Math.max(0, 1 - easedMorph * 1.65);
-    this.snowman.root.visible = vis > 0.01;
-    if (this.treeBounceLight) this.treeBounceLight.intensity = 3.0 * vis;
-    if (!this.snowman.root.visible) return;
+    if (this.treeBounceLight) this.treeBounceLight.intensity = 2.8 * Math.max(0, 1 - easedMorph * 1.4);
 
     const smooth = 1 - Math.exp(-dt * 9.0);
     const targetHover = this.hoveredSnowman ? 1 : 0;
     this.snowmanHoverAmount += (targetHover - this.snowmanHoverAmount) * smooth;
 
     let hopY = 0;
-    let hopWiggle = 0;
-    let waveBoost = 0;
+    let hopTilt = 0;
     let stretchY = 1;
     if (this.snowmanHopTimer > 0) {
       this.snowmanHopTimer = Math.max(0, this.snowmanHopTimer - dt);
-      const progress = 1 - this.snowmanHopTimer / 1.35;
-      // Cheerful double hop arc with subtle squash-and-stretch
-      const bounce = Math.abs(Math.sin(progress * Math.PI * 2));
-      const decay = 1 - progress * 0.35;
-      hopY = bounce * 0.42 * decay;
-      stretchY = 1 + (bounce - 0.35) * 0.09 * decay;
-      hopWiggle = Math.sin(progress * Math.PI * 4) * 0.16 * (1 - progress * 0.3);
-      waveBoost = Math.sin(progress * Math.PI * 8) * 0.48 * (1 - progress * 0.25);
+      const p = 1 - this.snowmanHopTimer / 1.25;
+      const bounce = Math.abs(Math.sin(p * Math.PI * 2));
+      const decay = 1 - p * 0.35;
+      hopY = bounce * 0.44 * decay;
+      stretchY = 1 + (bounce - 0.36) * 0.13 * decay;
+      hopTilt = Math.sin(p * Math.PI * 4) * 0.14 * decay;
     }
 
-    const idleSway = Math.sin(time * 1.55) * 0.042;
-    const idleBob = Math.sin(time * 3.1) * 0.012;
-    const invXZ = 1 / Math.sqrt(stretchY);
+    // In Tree mode stay nestled on the snowy clearing beside the green gift box;
+    // in Nebula Photo Ring mode glide gently into the lower-left cosmos corner resting on a soft snow mist.
+    const pos = this.tempVecA.lerpVectors(this.snowmanTreePos, this.snowmanRingPos, easedMorph);
+    const ringBob = easedMorph * Math.sin(time * 1.5) * 0.11;
+    this.snowman.root.position.set(pos.x, pos.y + hopY + ringBob, pos.z);
 
-    this.snowman.root.position.set(
-      this.snowmanBasePos.x,
-      this.snowmanBasePos.y + hopY + idleBob - easedMorph * 0.65,
-      this.snowmanBasePos.z,
+    // Cylindrical Y-axis billboard facing camera smoothly so the artwork is always front-on with zero flat edge
+    const yaw = Math.atan2(
+      this.camera.position.x - pos.x,
+      this.camera.position.z - pos.z,
     );
-    this.snowman.root.scale.set(
-      vis * invXZ * (1 + this.snowmanHoverAmount * 0.04),
-      vis * stretchY * (1 + this.snowmanHoverAmount * 0.04),
-      vis * invXZ * (1 + this.snowmanHoverAmount * 0.04),
-    );
-    this.snowman.root.rotation.y = this.snowmanBaseYaw + Math.sin(time * 0.85) * 0.08 + hopWiggle * 1.25;
+    this.snowman.billboard.rotation.y = yaw;
 
-    this.snowman.bodyPivot.rotation.z = idleSway + hopWiggle * 0.55;
-    this.snowman.headPivot.rotation.z = -idleSway * 0.75 + Math.sin(time * 1.1 + 0.6) * 0.055 + this.snowmanHoverAmount * 0.09;
-    this.snowman.headPivot.rotation.x = -0.04 - this.snowmanHoverAmount * 0.08 - hopY * 0.18;
+    const idleBreath = Math.sin(time * 2.15) * 0.018;
+    const idleSway = Math.sin(time * 1.35) * 0.036;
+    const modeScale = THREE.MathUtils.lerp(1.0, 0.72, easedMorph);
+    const hoverScale = 1 + this.snowmanHoverAmount * 0.055;
+    const sy = (stretchY + idleBreath) * modeScale * hoverScale;
+    const sx = (1 / Math.sqrt(stretchY + idleBreath)) * modeScale * hoverScale;
 
-    const armIdle = Math.sin(time * 2.2) * 0.1;
-    const armLift = this.snowmanHoverAmount * 0.26;
-    this.snowman.leftArm.rotation.z = -armIdle - armLift - waveBoost;
-    this.snowman.rightArm.rotation.z = armIdle + armLift + waveBoost;
-    this.snowman.leftArm.rotation.y = Math.cos(time * 1.6) * 0.1;
-    this.snowman.rightArm.rotation.y = -Math.cos(time * 1.6) * 0.1;
+    this.snowman.visualMesh.scale.set(sx, sy, 1);
+    this.snowman.visualMesh.rotation.z = idleSway + hopTilt + this.snowmanHoverAmount * 0.045;
+
+    const bright = 0.86 + this.snowmanHoverAmount * 0.06;
+    this.snowman.mat.color.setRGB(bright, bright * 0.995, bright * 0.985);
+    this.snowman.auraMat.opacity = 0.14 + this.snowmanHoverAmount * 0.24 + (hopY > 0.02 ? 0.18 : 0) + easedMorph * 0.14;
+    this.snowman.cloudMat.opacity = easedMorph * 0.72;
+    this.snowman.ringCloud.visible = easedMorph > 0.04;
   }
 
   initFoliageAndAura() {
@@ -1777,7 +1630,7 @@ export class ChristmasTreeScene {
     });
     this.groundPlane = new THREE.Mesh(planeGeo, this.groundPlaneMat);
     this.groundPlane.rotation.x = -Math.PI / 2;
-    this.groundPlane.position.y = TREE_BASE_Y - 0.16;
+    this.groundPlane.position.y = TREE_BASE_Y - 0.03;
     this.scene.add(this.groundPlane);
 
     const ringCount = 680;
@@ -1789,7 +1642,7 @@ export class ChristmasTreeScene {
       const angle = rng() * Math.PI * 2;
       const band = rng() < 0.55 ? 2.75 + (rng() - 0.5) * 0.45 : 1.1 + rng() * 3.2;
       positions[i3] = Math.cos(angle) * band;
-      positions[i3 + 1] = TREE_BASE_Y - 0.14 + (rng() - 0.5) * 0.08;
+      positions[i3 + 1] = TREE_BASE_Y - 0.02 + (rng() - 0.5) * 0.08;
       positions[i3 + 2] = Math.sin(angle) * band;
       const isGold = rng() < 0.6;
       colors[i3] = isGold ? 0.95 : 0.14;
@@ -2001,8 +1854,8 @@ export class ChristmasTreeScene {
       };
     }
 
-    const fitTreeWidthDist = 4.18 / hTan;
-    const dist = Math.min(27.5, Math.max(14.55, fitTreeWidthDist));
+    const fitTreeWidthDist = 4.52 / hTan;
+    const dist = Math.min(29.2, Math.max(14.55, fitTreeWidthDist));
     return {
       position: new THREE.Vector3(0, aspect < 0.72 ? 0.52 : 0.68, dist),
       target: new THREE.Vector3(0, -0.32, 0),
@@ -2336,7 +2189,7 @@ export class ChristmasTreeScene {
       const targets =
         this.mode === 'tree' && this.morphValue < 0.25
           ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
-          : this.pickableMeshes;
+          : [...this.pickableMeshes, ...this.pickableSnowmanMeshes];
       const hits = this.raycaster.intersectObjects(targets, false);
       const hitData = hits.length > 0 ? hits[0].object.userData : null;
       const hitPhotoId = hitData?.photoId || null;
@@ -2375,7 +2228,7 @@ export class ChristmasTreeScene {
         const targets =
           this.mode === 'tree' && this.morphValue < 0.25
             ? [...this.pickableMeshes, ...this.pickableGiftMeshes, ...this.pickableSnowmanMeshes]
-            : this.pickableMeshes;
+            : [...this.pickableMeshes, ...this.pickableSnowmanMeshes];
         const hits = this.raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
           const hitData = hits[0].object.userData;
@@ -2561,13 +2414,18 @@ export class ChristmasTreeScene {
     this.updateOrnaments(this.goldBaubleMesh, this.goldOrnaments, easedMorph, t);
     this.updateOrnaments(this.rubyBaubleMesh, this.rubyOrnaments, easedMorph, t);
 
-    // Ground ring gently dissipates when transforming into nebula ring
-    const groundAlpha = Math.max(0, 1 - easedMorph * 1.35);
-    this.groundPlaneMat.opacity = 0.85 * groundAlpha;
-    this.groundRingMat.opacity = 0.56 * groundAlpha;
+    // Ground snowfield & ring gently dissipate when transforming into nebula ring
+    const groundAlpha = Math.max(0, 1 - easedMorph * 1.25);
+    this.groundPlaneMat.opacity = 0.22 * groundAlpha;
+    this.groundRingMat.opacity = 0.68 * groundAlpha;
     this.groundRing.rotation.y = t * 0.06;
     this.groundPlane.visible = groundAlpha > 0.01;
     this.groundRing.visible = groundAlpha > 0.01;
+    if (this.snowGroundMat) {
+      this.snowGroundMat.uniforms.uTime.value = t;
+      this.snowGroundMat.uniforms.uOpacity.value = groundAlpha;
+      this.snowGroundMesh.visible = groundAlpha > 0.01;
+    }
 
     this.snowMat.uniforms.uTime.value = t;
     if (this.skyMat) {
@@ -2768,6 +2626,7 @@ export class ChristmasTreeScene {
     this.cardBackMat.dispose();
     this.cardRimMat.dispose();
     this.cardClipMat.dispose();
+    if (this.snowmanTexture) this.snowmanTexture.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     dom.remove();
