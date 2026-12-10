@@ -22,20 +22,36 @@
     <main class="stage-root" id="stageRoot">
       <div class="canvas-host" id="canvasHost" aria-label="3D 粒子光影圣诞树交互画布"></div>
 
-      <!-- Hidden file inputs -->
-      <input id="batchFileInput" type="file" accept="image/*" multiple hidden />
+      <!-- Hidden file inputs (visually hidden rather than display:none for mobile multi-select support) -->
+      <input
+        id="batchFileInput"
+        class="sr-file-input"
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,image/*"
+        multiple="multiple"
+        tabindex="-1"
+        aria-hidden="true"
+      />
+      <input
+        id="batchFileFallbackInput"
+        class="sr-file-input"
+        type="file"
+        multiple="multiple"
+        tabindex="-1"
+        aria-hidden="true"
+      />
       <input id="replaceFileInput" type="file" accept="image/*" hidden />
       <input id="giftFileInput" type="file" accept="image/*" hidden />
 
       <!-- Minimal top HUD -->
       <header class="top-bar hud-layer" id="topBar">
         <nav class="top-actions" aria-label="主要操作">
-          <button type="button" class="btn btn-gold" id="btnUpload">
+          <label class="btn btn-gold" id="btnUpload" for="batchFileInput" role="button" tabindex="0">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 16.5v1.75A1.75 1.75 0 0 0 5.75 20h12.5A1.75 1.75 0 0 0 20 18.25V16.5" />
             </svg>
             <span>添加照片</span>
-          </button>
+          </label>
 
           <button type="button" class="btn btn-glass" id="btnGallery">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -174,12 +190,27 @@
         </div>
 
         <div class="drawer-toolbar">
-          <button type="button" class="btn btn-gold btn-sm flex-1" id="btnDrawerUpload">
+          <label class="btn btn-gold btn-sm flex-1" id="btnDrawerUpload" for="batchFileInput" role="button" tabindex="0">
             批量添加照片
-          </button>
+          </label>
           <button type="button" class="btn btn-glass btn-sm" id="btnDrawerSecondary">
             清空示例
           </button>
+        </div>
+
+        <div class="drawer-upload-extra">
+          <label
+            class="drawer-alt-upload"
+            id="btnDrawerFileMulti"
+            for="batchFileFallbackInput"
+            role="button"
+            tabindex="0"
+          >
+            相册无法多选？点这里从系统文件批量勾选
+          </label>
+          <p class="drawer-webview-tip" id="webviewUploadTip" hidden>
+            检测到内置浏览器，如仍只能单选，请点右上角「⋯」在系统浏览器打开
+          </p>
         </div>
 
         <div class="drawer-body" id="drawerGrid"></div>
