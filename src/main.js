@@ -34,6 +34,7 @@ const el = {
   stageRoot: document.getElementById('stageRoot'),
   canvasHost: document.getElementById('canvasHost'),
   batchFileInput: document.getElementById('batchFileInput'),
+  batchFileFallbackInput: document.getElementById('batchFileFallbackInput'),
   replaceFileInput: document.getElementById('replaceFileInput'),
   giftFileInput: document.getElementById('giftFileInput'),
   btnUpload: document.getElementById('btnUpload'),
@@ -67,6 +68,8 @@ const el = {
   drawerGrid: document.getElementById('drawerGrid'),
   btnCloseDrawer: document.getElementById('btnCloseDrawer'),
   btnDrawerUpload: document.getElementById('btnDrawerUpload'),
+  btnDrawerFileMulti: document.getElementById('btnDrawerFileMulti'),
+  webviewUploadTip: document.getElementById('webviewUploadTip'),
   btnDrawerSecondary: document.getElementById('btnDrawerSecondary'),
   btnExportBundle: document.getElementById('btnExportBundle'),
   editModal: document.getElementById('editModal'),
@@ -167,6 +170,7 @@ const state = {
   toastTimer: null,
   cardSaveTimer: null,
   dragDepth: 0,
+  isUploading: false,
   storageAvailable: true,
 };
 
@@ -206,9 +210,13 @@ function updateCountsAndHints() {
   el.sampleTip.hidden = !isOnlySamples();
 
   const limitReached = count >= MAX_PHOTOS && !isOnlySamples();
-  el.btnUpload.disabled = false;
+  el.btnUpload.classList.toggle('is-disabled', limitReached);
+  el.btnUpload.setAttribute('aria-disabled', String(limitReached));
   el.btnDrawerUpload.textContent = limitReached ? `已达上限 (${MAX_PHOTOS} 张)` : '批量添加照片';
-  el.btnDrawerUpload.disabled = limitReached;
+  el.btnDrawerUpload.classList.toggle('is-disabled', limitReached);
+  el.btnDrawerUpload.setAttribute('aria-disabled', String(limitReached));
+  el.btnDrawerFileMulti.classList.toggle('is-disabled', limitReached);
+  el.btnDrawerFileMulti.setAttribute('aria-disabled', String(limitReached));
 
   el.drawerSub.textContent = state.storageAvailable
     ? `已挂 ${count} / ${MAX_PHOTOS} 张 · 自动保存在本机浏览器`
@@ -729,6 +737,10 @@ async function handleHangGiftPhotoToTree() {
 async function handleBatchUpload(fileList) {
   const incoming = Array.from(fileList || []);
   if (incoming.length === 0) return;
+  if (state.isUploading) {
+    showToast('正在处理上一批照片，请稍候…');
+    return;
+  }
 
   const imageFiles = incoming.filter(isLikelyImageFile);
   const skippedNonImage = incoming.length - imageFiles.length;
@@ -750,65 +762,72 @@ async function handleBatchUpload(fileList) {
   const batch = imageFiles.slice(0, remainingSlots);
   const skippedOverflow = imageFiles.length - batch.length;
 
-  showToast(`正在装框处理 ${batch.length} 张照片…`, 6000);
-
+  state.isUploading = true;
   const created = [];
   let failedCount = 0;
   const now = Date.now();
 
-  for (let i = 0; i < batch.length; i++) {
-    const file = batch[i];
-    try {
-      const imageData = await processUploadedImage(file);
-      created.push({
-        id: createPhotoId(),
-        title: deriveTitleFromFilename(file.name),
-        note: '',
-        date: formatPhotoDate(file.lastModified || now),
-        imageData,
-        isSample: false,
-        order: basePhotos.length + created.length,
-        createdAt: now + i,
-      });
-    } catch {
-      failedCount++;
+  try {
+    for (let i = 0; i < batch.length; i++) {
+      const file = batch[i];
+      showToast(`正在装框处理 ${i + 1} / ${batch.length} 张照片…`, 10000);
+      if (batch.length > 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      try {
+        const imageData = await processUploadedImage(file);
+        created.push({
+          id: createPhotoId(),
+          title: deriveTitleFromFilename(file.name),
+          note: '',
+          date: formatPhotoDate(file.lastModified || now),
+          imageData,
+          isSample: false,
+          order: basePhotos.length + created.length,
+          createdAt: now + i,
+        });
+      } catch {
+        failedCount++;
+      }
     }
-  }
 
-  if (created.length === 0) {
-    showToast('图片解析失败，建议换用 JPG / PNG / WebP 格式再试');
-    return;
-  }
-
-  const nextPhotos = [...basePhotos, ...created].map((p, idx) => ({ ...p, order: idx }));
-  state.photos = nextPhotos;
-
-  if (state.storageAvailable) {
-    try {
-      await replaceAllPhotos(nextPhotos);
-      await saveMetaFlag('initialized', true);
-    } catch {
-      state.storageAvailable = false;
-      showToast('照片已挂上树，但本机浏览器存储空间受限，刷新后可能无法保留', 4000);
+    if (created.length === 0) {
+      showToast('图片解析失败，建议换用 JPG / PNG / WebP 格式再试');
+      return;
     }
-  }
 
-  if (replacingSamples && state.selectedId) {
-    scene?.clearSelection(false);
-    state.selectedId = null;
-  }
+    const nextPhotos = [...basePhotos, ...created].map((p, idx) => ({ ...p, order: idx }));
+    state.photos = nextPhotos;
 
-  await syncUiAndScene();
+    if (state.storageAvailable) {
+      try {
+        await replaceAllPhotos(nextPhotos);
+        await saveMetaFlag('initialized', true);
+      } catch {
+        state.storageAvailable = false;
+        showToast('照片已挂上树，但本机浏览器存储空间受限，刷新后可能无法保留', 4000);
+      }
+    }
 
-  const notes = [];
-  if (replacingSamples) {
-    notes.push(`已替换示例卡，挂上 ${created.length} 张你的照片`);
-  } else {
-    notes.push(`已挂上 ${created.length} 张照片`);
+    if (replacingSamples && state.selectedId) {
+      scene?.clearSelection(false);
+      state.selectedId = null;
+    }
+
+    await syncUiAndScene();
+
+    const notes = [];
+    if (replacingSamples) {
+      notes.push(`已替换示例卡，挂上 ${created.length} 张你的照片`);
+    } else {
+      notes.push(`已挂上 ${created.length} 张照片`);
+    }
+    if (skippedOverflow > 0) notes.push(`超出 ${MAX_PHOTOS} 张上限的 ${skippedOverflow} 张未添加`);
+    if (skippedNonImage + failedCount > 0) notes.push(`${skippedNonImage + failedCount} 个文件无法读取已跳过`);
+    showToast(notes.join(' · '), 3400);
+  } finally {
+    state.isUploading = false;
   }
-  if (skippedOverflow > 0) notes.push(`超出 ${MAX_PHOTOS} 张上限的 ${skippedOverflow} 张未添加`);
-  if (skippedNonImage + failedCount > 0) notes.push(`${skippedNonImage + failedCount} 个文件无法读取已跳过`);
-  showToast(notes.join(' · '), 3400);
 }
 
 async function handleDeletePhoto(id) {
@@ -1268,14 +1287,50 @@ function closeExportModal() {
 }
 
 function bindEvents() {
-  const triggerUpload = () => {
-    el.batchFileInput.value = '';
-    el.batchFileInput.click();
+  const canStartBatchUpload = () => {
+    if (state.isUploading) {
+      showToast('正在处理上一批照片，请稍候…');
+      return false;
+    }
+    if (state.photos.length >= MAX_PHOTOS && !isOnlySamples()) {
+      showToast(`最多可挂 ${MAX_PHOTOS} 张照片，请先在相册中移除部分照片`);
+      openDrawer();
+      return false;
+    }
+    return true;
   };
 
-  el.btnUpload.addEventListener('click', triggerUpload);
-  el.btnDrawerUpload.addEventListener('click', triggerUpload);
-  el.batchFileInput.addEventListener('change', (e) => handleBatchUpload(e.target.files));
+  const bindUploadLabel = (labelEl, inputEl) => {
+    if (!labelEl || !inputEl) return;
+    labelEl.addEventListener('click', (e) => {
+      if (!canStartBatchUpload()) {
+        e.preventDefault();
+      }
+    });
+    labelEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (canStartBatchUpload()) {
+          inputEl.click();
+        }
+      }
+    });
+  };
+
+  const handleFileInputChange = (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    input.value = '';
+    if (files.length > 0) {
+      handleBatchUpload(files);
+    }
+  };
+
+  bindUploadLabel(el.btnUpload, el.batchFileInput);
+  bindUploadLabel(el.btnDrawerUpload, el.batchFileInput);
+  bindUploadLabel(el.btnDrawerFileMulti, el.batchFileFallbackInput);
+  el.batchFileInput.addEventListener('change', handleFileInputChange);
+  el.batchFileFallbackInput.addEventListener('change', handleFileInputChange);
 
   el.btnGallery.addEventListener('click', openDrawer);
   el.btnCloseDrawer.addEventListener('click', closeDrawer);
@@ -1559,6 +1614,9 @@ async function bootstrap() {
   updateModeUi();
   if (IS_TOUCH_PRIMARY) {
     el.dockHint.textContent = '单指旋转 · 双指缩放 · 点击拍立得或树底礼盒';
+  }
+  if (/MicroMessenger|QQ\/|Weibo|DingTalk/i.test(navigator.userAgent || '')) {
+    el.webviewUploadTip.hidden = false;
   }
 
   try {

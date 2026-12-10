@@ -1,7 +1,7 @@
 const TARGET_SIZE = 1280;
 const JPEG_QUALITY = 0.92;
 
-const IMAGE_EXTENSION_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+const IMAGE_EXTENSION_RE = /\.(jpe?g|jfif|png|webp|gif|bmp|avif|heic|heif)$/i;
 
 export function isLikelyImageFile(file) {
   if (!file) return false;
@@ -74,6 +74,7 @@ async function decodeImageSource(file) {
  */
 export async function processUploadedImage(file) {
   const decoded = await decodeImageSource(file);
+  let canvas = null;
   try {
     const { source, width, height } = decoded;
     if (!width || !height) {
@@ -82,16 +83,16 @@ export async function processUploadedImage(file) {
 
     const side = Math.min(width, height);
     const sx = (width - side) * 0.5;
-    // Slight upward framing bias (0.42) when cropping tall portrait photos helps keep faces centered.
+    // Slight upward framing bias (0.36) when cropping tall portrait photos helps keep faces centered.
     const sy = height > width ? (height - side) * 0.36 : (height - side) * 0.5;
 
-    const canvas = document.createElement('canvas');
+    canvas = document.createElement('canvas');
     canvas.width = TARGET_SIZE;
     canvas.height = TARGET_SIZE;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('浏览器不支持 Canvas 绘图');
 
-    // Warm dark ivory backdrop for transparent PNGs
+    // Warm dark emerald backdrop for transparent PNGs
     ctx.fillStyle = '#10261e';
     ctx.fillRect(0, 0, TARGET_SIZE, TARGET_SIZE);
 
@@ -101,6 +102,10 @@ export async function processUploadedImage(file) {
 
     return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
   } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
     decoded.cleanup();
   }
 }
